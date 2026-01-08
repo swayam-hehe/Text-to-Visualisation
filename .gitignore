@@ -1,0 +1,12 @@
+node_modules/
+dist/
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.env
+.env*.local
+*.db
+.DS_Store
+npm-debug.log*
