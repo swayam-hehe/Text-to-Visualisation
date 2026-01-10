@@ -367,3 +367,188 @@ def create_sample_sales_db(db_path):
         ("System Architecture Master", 5, 5, 89.99, 180),
         ("Clean Code Manual", 5, 15, 37.99, 450),
         ("The Pragmatic Programmer", 5, 5, 42.50, 400),
+        # Sports & Outdoors
+        ("Yoga Mat Extra Thick", 6, 6, 29.99, 500),
+        ("Adjustable Dumbbells Set", 6, 6, 299.99, 75),
+        ("Water Bottle Insulated", 6, 16, 24.99, 800),
+        ("Resistance Bands Pack", 6, 6, 15.99, 1200),
+        ("Camping Tent 4-Person", 6, 16, 129.99, 60),
+        ("Sleeping Bag Ultralight", 6, 6, 69.99, 150),
+        ("Backpack Hiking 50L", 6, 16, 89.99, 110),
+        ("Tennis Racket Graphite", 6, 6, 119.99, 130),
+        ("Running Watch GPS", 6, 16, 199.99, 90),
+        ("Sports Duffle Bag", 6, 6, 34.99, 250),
+        # Home & Kitchen
+        ("Air Fryer XL 5.8QT", 7, 7, 119.99, 140),
+        ("Blender Professional 1200W", 7, 7, 89.99, 200),
+        ("Chef Knife 8-Inch", 7, 17, 49.99, 350),
+        ("Nonstick Cookware 10-Piece", 7, 7, 149.99, 90),
+        ("Coffee Maker Programmable", 7, 17, 79.99, 220),
+        ("Toaster 4-Slice Stainless", 7, 7, 49.99, 180),
+        ("Robot Vacuum Cleaner", 7, 17, 249.99, 70),
+        ("Electric Kettle 1.7L", 7, 7, 34.99, 400),
+        ("Food Storage Containers", 7, 17, 29.99, 600),
+        ("Microwave Oven Countertop", 7, 7, 109.99, 85),
+        # Beauty
+        ("Facial Moisturizer Hyaluronic", 8, 8, 18.99, 800),
+        ("Vitamin C Serum Anti-Aging", 8, 8, 24.99, 650),
+        ("Shampoo & Conditioner Set", 8, 18, 22.99, 900),
+        ("Hair Dryer Ionic 1875W", 8, 8, 39.99, 300),
+        ("Electric Toothbrush Recharge", 8, 18, 79.99, 250),
+        ("Sunscreen SPF 50 Gel", 8, 8, 14.99, 1100),
+        ("Clay Face Mask Detox", 8, 18, 16.50, 500),
+        ("Beard Grooming Kit Oil", 8, 8, 29.99, 400),
+        ("Makeup Brush Set 12-Piece", 8, 18, 19.99, 600),
+        ("Essential Oil Diffuser", 8, 8, 27.99, 450),
+        # Automotive
+        ("Car Wash Shampoo & Wax", 9, 9, 15.99, 700),
+        ("Microfiber Cleaning Cloths", 9, 9, 12.99, 1500),
+        ("Portable Air Compressor", 9, 19, 39.99, 280),
+        ("Car Battery Charger 12V", 9, 9, 49.99, 190),
+        ("Windshield Wiper Blades Set", 9, 19, 24.99, 500),
+        ("Leather Seat Covers Full", 9, 9, 129.99, 80),
+        ("All-Weather Floor Mats", 9, 19, 69.99, 140),
+        ("Car Phone Mount Magnetic", 9, 9, 14.99, 1200),
+        ("OBD2 Scanner OBD II Reader", 9, 19, 34.99, 220),
+        ("Tire Pressure Gauge Digital", 9, 9, 9.99, 1000),
+        # Toys & Games
+        ("Wooden Building Blocks 100", 10, 10, 24.99, 400),
+        ("Board Game Settlement strategy", 10, 10, 44.99, 300),
+        ("Magnetic Tiles Set 60-Piece", 10, 20, 39.99, 350),
+        ("Rc Stunt Car Rechargeable", 10, 10, 29.99, 250),
+        ("Jigsaw Puzzle 1000-Piece", 10, 20, 19.99, 600),
+        ("Drawing Pad Deluxe Kit", 10, 10, 14.99, 500),
+        ("Plush Bear Premium Soft", 10, 20, 18.00, 450),
+        ("Bubble Blower Machine", 10, 10, 16.99, 700),
+        ("Chemistry Science Kit Lab", 10, 20, 34.99, 180),
+        ("Clay Modeling Activity Set", 10, 10, 12.99, 800)
+    ]
+    cursor.executemany("INSERT INTO products (name, category_id, supplier_id, unit_price, stock_quantity) VALUES (?, ?, ?, ?, ?)", products)
+
+    # Seed 4. Warehouses
+    warehouses = [
+        ("Central Distribution Hub", "Chicago, USA", 500000),
+        ("West Coast Warehouse", "Seattle, USA", 300000),
+        ("East Coast Depot", "Boston, USA", 250000),
+        ("European Logistics Center", "Rotterdam, Netherlands", 400000)
+    ]
+    cursor.executemany("INSERT INTO warehouses (name, location, capacity) VALUES (?, ?, ?)", warehouses)
+
+    # Seed 5. Inventory (~250-300 allocations)
+    inventory_inserts = []
+    for pid in range(1, 101):
+        wh_choices = random.sample([1, 2, 3, 4], random.randint(2, 3))
+        for wh_id in wh_choices:
+            qty = random.randint(10, 250)
+            updated = (datetime.datetime.now() - datetime.timedelta(days=random.randint(0, 30))).isoformat()
+            inventory_inserts.append((wh_id, pid, qty, updated))
+    cursor.executemany("INSERT INTO inventory (warehouse_id, product_id, quantity_on_hand, last_updated) VALUES (?, ?, ?, ?)", inventory_inserts)
+
+    # Seed 6. Customers (500 records)
+    first_names = ["James", "John", "Robert", "Michael", "William", "David", "Richard", "Joseph", "Thomas", "Charles",
+                   "Mary", "Patricia", "Jennifer", "Linda", "Elizabeth", "Barbara", "Susan", "Jessica", "Sarah", "Karen",
+                   "Matthew", "Mark", "Donald", "Steven", "Paul", "Andrew", "Joshua", "Kenneth", "Kevin", "Brian",
+                   "Lisa", "Nancy", "Sandra", "Betty", "Ashley", "Emily", "Kimberly", "Donna", "Michelle", "Carol"]
+    last_names = ["Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia", "Miller", "Davis", "Rodriguez", "Martinez",
+                  "Hernandez", "Lopez", "Gonzalez", "Wilson", "Anderson", "Thomas", "Taylor", "Moore", "Jackson", "Martin",
+                  "Lee", "Perez", "Thompson", "White", "Harris", "Sanchez", "Clark", "Ramirez", "Lewis", "Robinson",
+                  "Walker", "Young", "Allen", "King", "Wright", "Scott", "Torres", "Nguyen", "Hill", "Flores"]
+    cities = ["New York", "Los Angeles", "Chicago", "Houston", "Phoenix", "Philadelphia", "San Antonio", "San Diego", "Dallas", "San Jose",
+              "London", "Manchester", "Birmingham", "Toronto", "Vancouver", "Montreal", "Sydney", "Melbourne", "Brisbane", "Berlin", "Munich", "Paris"]
+    countries = ["USA", "USA", "USA", "USA", "USA", "USA", "USA", "USA", "USA", "USA",
+                 "UK", "UK", "UK", "Canada", "Canada", "Canada", "Australia", "Australia", "Australia", "Germany", "Germany", "France"]
+    segments = ["Consumer", "Consumer", "Consumer", "Corporate", "Corporate", "Home Office"]
+    
+    customer_inserts = []
+    emails_set = set()
+    current_date = datetime.datetime.now()
+    for i in range(1, 501):
+        fn = random.choice(first_names)
+        ln = random.choice(last_names)
+        name = f"{fn} {ln}"
+        email = f"{fn.lower()}.{ln.lower()}{random.randint(10, 99)}@example.com"
+        while email in emails_set:
+            email = f"{fn.lower()}.{ln.lower()}{random.randint(100, 999)}@example.com"
+        emails_set.add(email)
+        idx = random.randint(0, len(cities) - 1)
+        city = cities[idx]
+        country = countries[idx]
+        segment = random.choice(segments)
+        signup_days_ago = random.randint(1, 730)
+        created_at = (current_date - datetime.timedelta(days=signup_days_ago)).isoformat()
+        customer_inserts.append((name, email, city, country, segment, created_at))
+    cursor.executemany("INSERT INTO customers (name, email, city, country, segment, created_at) VALUES (?, ?, ?, ?, ?, ?)", customer_inserts)
+
+    # Seed 7. Employees (20 records)
+    titles_deps = [
+        ("Sales Associate", "Sales"), ("Sales Manager", "Sales"), ("Account Executive", "Sales"),
+        ("Customer Success Specialist", "Support"), ("Support Manager", "Support"), ("Marketing Analyst", "Marketing")
+    ]
+    employee_inserts = []
+    for i in range(1, 21):
+        fn = random.choice(first_names)
+        ln = random.choice(last_names)
+        title, dep = random.choice(titles_deps)
+        email = f"{fn.lower()}.{ln.lower()}@text2viz.ai"
+        employee_inserts.append((fn, ln, title, dep, email))
+    cursor.executemany("INSERT INTO employees (first_name, last_name, title, department, email) VALUES (?, ?, ?, ?, ?)", employee_inserts)
+
+    # Seed 8. Sales (2000 transactions) & Seed 9. Payments (2000 records)
+    sales_inserts = []
+    payment_methods = ["Credit Card", "PayPal", "Bank Transfer", "Apple Pay"]
+    for i in range(1, 2001):
+        cust_id = random.randint(1, 500)
+        prod_id = random.choice(range(1, 101))
+        emp_id = random.randint(1, 20)
+        qty = random.choice([1, 1, 1, 2, 2, 3, 4, 5])
+        
+        # product price
+        unit_price = products[prod_id - 1][3]
+        total_amount = round(qty * unit_price, 2)
+        
+        sale_days_ago = random.randint(0, 730)
+        sale_date = (current_date - datetime.timedelta(days=sale_days_ago)).date().isoformat()
+        sales_inserts.append((cust_id, prod_id, emp_id, sale_date, qty, total_amount))
+        
+    cursor.executemany("INSERT INTO sales (customer_id, product_id, employee_id, sale_date, quantity, total_amount) VALUES (?, ?, ?, ?, ?, ?)", sales_inserts)
+
+    payment_inserts = []
+    for sid in range(1, 2001):
+        sale_amount = sales_inserts[sid - 1][5]
+        sale_date_str = sales_inserts[sid - 1][3]
+        sale_date = datetime.datetime.strptime(sale_date_str, "%Y-%m-%d")
+        pay_date = (sale_date + datetime.timedelta(days=random.choice([0, 0, 1]))).date().isoformat()
+        method = random.choice(payment_methods)
+        status = random.choices(["Completed", "Pending", "Failed"], weights=[90, 8, 2], k=1)[0]
+        payment_inserts.append((sid, pay_date, method, sale_amount, status))
+    cursor.executemany("INSERT INTO payments (sale_id, payment_date, payment_method, amount, status) VALUES (?, ?, ?, ?, ?)", payment_inserts)
+
+    # Seed 10. Reviews (800 records)
+    comments_pool = {
+        5: ["Excellent product, works perfectly!", "Highly recommend this to everyone.", "Best purchase I've made this year.", "Amazing quality and fast delivery.", "Superb customer service and great value."],
+        4: ["Very good quality, minor complaints.", "Works well, arrived on time.", "Satisfied with the purchase.", "Solid performance, value for money.", "Great packaging and good quality."],
+        3: ["Average product, does the job.", "Decent quality, but could be better.", "Okay for the price.", "It's fine, nothing special.", "Works but has some limitations."],
+        2: ["Not satisfied with the performance.", "Below average quality.", "Wouldn't buy this again.", "Arrived slightly damaged.", "Disappointing experience."],
+        1: ["Terrible product, broke on first use.", "Waste of money, do not buy!", "Horrible customer support.", "Very poor quality.", "Absolutely useless, returning it."]
+    }
+    
+    review_inserts = []
+    for _ in range(800):
+        pid = random.randint(1, 100)
+        cid = random.randint(1, 500)
+        rating = random.choices([5, 4, 3, 2, 1], weights=[45, 35, 12, 5, 3], k=1)[0]
+        comment = random.choice(comments_pool[rating])
+        rev_days_ago = random.randint(0, 730)
+        rev_date = (current_date - datetime.timedelta(days=rev_days_ago)).date().isoformat()
+        review_inserts.append((pid, cid, rating, comment, rev_date))
+    cursor.executemany("INSERT INTO reviews (product_id, customer_id, rating, comment, review_date) VALUES (?, ?, ?, ?, ?)", review_inserts)
+
+    conn.commit()
+    conn.close()
+    print("Sample sales database created successfully with 10 tables and 5700+ rows.")
+
+if __name__ == "__main__":
+    os.makedirs("ai-engine", exist_ok=True)
+    create_metadata_db(os.path.join("ai-engine", "metadata.db"))
+    create_sample_sales_db(os.path.join("ai-engine", "sample_sales.db"))
+    print("All SQLite databases initialized successfully!")
