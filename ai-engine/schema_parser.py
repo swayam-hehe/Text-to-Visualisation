@@ -118,3 +118,124 @@ def parse_postgresql_schema(conn_str, database_id, metadata_conn):
         for col_name, data_type, is_nullable in cols:
             is_pk = col_name in pks
             is_fk = col_name in fks
+            foreign_to_table = fks[col_name][0] if is_fk else None
+            foreign_to_column = fks[col_name][1] if is_fk else None
+
+            metadata_cursor.execute("""
+            INSERT INTO schema_metadata (
+                database_id, table_name, column_name, data_type, 
+                nullable, primary_key, foreign_key, foreign_to_table, foreign_to_column
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                database_id, table, col_name, data_type,
+                is_nullable == 'YES', is_pk, is_fk, foreign_to_table, foreign_to_column
+            ))
+
+    metadata_conn.commit()
+    target_conn.close()
+    return tables
+
+def parse_mysql_schema(host, port, username, password, database_name, database_id, metadata_conn):
+    """
+    Parses a MySQL schema. Note: Needs mysql-connector-python.
+    """
+    import mysql.connector
+    target_conn = mysql.connector.connect(
+        host=host,
+        port=port,
+        user=username,
+        password=password,
+        database=database_name
+    )
+    target_cursor = target_conn.cursor()
+
+    metadata_cursor = metadata_conn.cursor()
+    metadata_cursor.execute("DELETE FROM schema_metadata WHERE database_id = ?", (database_id,))
+
+    # Get tables
+    target_cursor.execute("""
+        SELECT table_name 
+        FROM information_schema.tables 
+        WHERE table_schema = %s AND table_type = 'BASE TABLE';
+    """, (database_name,))
+    tables = [row[0] for row in target_cursor.fetchall()]
+
+    for table in tables:
+        # Get columns, keys info
+        target_cursor.execute("""
+            SELECT column_name, data_type, is_nullable, column_key
+            FROM information_schema.columns
+            WHERE table_schema = %s AND table_name = %s;
+        """, (database_name, table))
+        cols = target_cursor.fetchall()
+
+        # Get foreign keys
+        target_cursor.execute("""
+            SELECT column_name, referenced_table_name, referenced_column_name
+            FROM information_schema.key_column_usage
+            WHERE table_schema = %s AND table_name = %s AND referenced_table_name IS NOT NULL;
+        """, (database_name, table))
+        fks = {row[0]: (row[1], row[2]) for row in target_cursor.fetchall()}
+
+        for col_name, data_type, is_nullable, column_key in cols:
+            is_pk = (column_key == 'PRI')
+            is_fk = col_name in fks
+            foreign_to_table = fks[col_name][0] if is_fk else None
+            foreign_to_column = fks[col_name][1] if is_fk else None
+
+            metadata_cursor.execute("""
+            INSERT INTO schema_metadata (
+                database_id, table_name, column_name, data_type, 
+                nullable, primary_key, foreign_key, foreign_to_table, foreign_to_column
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                database_id, table, col_name, data_type,
+                is_nullable == 'YES', is_pk, is_fk, foreign_to_table, foreign_to_column
+            ))
+
+    metadata_conn.commit()
+    target_conn.close()
+    return tables
+
+def sync_database_schema(database_id, metadata_db_path="ai-engine/metadata.db"):
+    """
+    Syncs the schema of a specific connected database into metadata.db.
+    """
+    metadata_conn = sqlite3.connect(metadata_db_path)
+    cursor = metadata_conn.cursor()
+    
+    # Get database connection info
+    cursor.execute("""
+        SELECT db_type, database_name, host, port, username, connection_string 
+        FROM connected_databases 
+        WHERE id = ?
+    """, (database_id,))
+    db_info = cursor.fetchone()
+    
+    if not db_info:
+        metadata_conn.close()
+        raise ValueError(f"Database with ID {database_id} not found in metadata.")
+        
+    db_type, db_name, host, port, username, connection_string = db_info
+    
+    try:
+        if db_type.lower() == 'sqlite':
+            # For SQLite, the database_name field contains the local file path
+            tables = parse_sqlite_schema(db_name, database_id, metadata_conn)
+        elif db_type.lower() == 'postgresql':
+            tables = parse_postgresql_schema(connection_string, database_id, metadata_conn)
+        elif db_type.lower() == 'mysql':
+            # MySQL connection. (password is decrypted or retrieved appropriately; in this case stored in connection_string or connection properties)
+            # For this simple implementation, let's parse password from connection_string or similar.
+            # We will assume connection_string stores password in plain text or format: host,port,user,pass,db
+            parts = connection_string.split(',')
+            password = parts[3] if len(parts) > 3 else ""
+            tables = parse_mysql_schema(host, port, username, password, db_name, database_id, metadata_conn)
+        else:
+            raise ValueError(f"Unsupported database type: {db_type}")
+            
+        metadata_conn.close()
+        return {"success": True, "tables": tables}
+    except Exception as e:
+        metadata_conn.close()
+        return {"success": False, "error": str(e)}
