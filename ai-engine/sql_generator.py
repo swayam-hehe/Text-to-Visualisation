@@ -98,3 +98,102 @@ ORDER BY customer_count DESC;"""
         if "country" in q or "countries" in q:
             return """SELECT country, COUNT(id) AS customer_count
 FROM customers
+GROUP BY country
+ORDER BY customer_count DESC;"""
+        if "segment" in q:
+            return """SELECT segment, COUNT(id) AS customer_count
+FROM customers
+GROUP BY segment
+ORDER BY customer_count DESC;"""
+        
+        # Show all customers or similar
+        return """SELECT name, email, city, country, segment, date(created_at) AS join_date 
+FROM customers 
+ORDER BY created_at DESC 
+LIMIT 20;"""
+
+    # 5. Products list or stock info
+    if "product" in q or "products" in q:
+        if "stock" in q or "quantity" in q or "inventory" in q:
+            return """SELECT p.name AS product_name, c.name AS category, p.stock_quantity, p.unit_price
+FROM products p
+JOIN categories c ON p.category_id = c.id
+ORDER BY p.stock_quantity ASC;"""
+        return """SELECT p.name AS product_name, c.name AS category, p.unit_price, p.stock_quantity
+FROM products p
+JOIN categories c ON p.category_id = c.id
+ORDER BY p.name ASC;"""
+
+    # 6. Basic counts or summary
+    if "count" in q or "summary" in q or "overview" in q:
+        if "sales" in q or "orders" in q:
+            return "SELECT COUNT(*) AS total_orders, SUM(total_amount) AS total_revenue, AVG(total_amount) AS average_order_value FROM sales;"
+        if "customers" in q:
+            return "SELECT COUNT(*) AS total_customers FROM customers;"
+
+    # Default fallback: list sales transactions
+    return """SELECT s.id AS transaction_id, c.name AS customer_name, p.name AS product_name, s.sale_date, s.quantity, s.total_amount
+FROM sales s
+JOIN customers c ON s.customer_id = c.id
+JOIN products p ON s.product_id = p.id
+ORDER BY s.sale_date DESC
+LIMIT 50;"""
+
+def generate_sql_llm(question: str, schema_text: str, api_key: str) -> str:
+    """
+    Generates SQL query using Groq Cloud API with Llama 3 model.
+    """
+    client = Groq(api_key=api_key)
+    
+    prompt = f"""You are a senior data analyst and SQLite / SQL expert.
+Convert the following natural language question into a clean, syntactically correct SQL query based ONLY on the database schema provided.
+
+Database Schema:
+{schema_text}
+
+Question:
+"{question}"
+
+Rules:
+1. Respond ONLY with the raw SQL code block. Do NOT include markdown styling like ```sql or any preamble or explanation. Just the plain SQL string.
+2. The query must be read-only (SELECT or WITH).
+3. Do not include any semicolon at the end.
+4. Ensure you use correct table names and columns from the schema. Perform joins where necessary.
+5. If SQLite is the database, use SQLite syntax (e.g., date functions like strftime, date).
+"""
+
+    chat_completion = client.chat.completions.create(
+        messages=[
+            {
+                "role": "user",
+                "content": prompt,
+            }
+        ],
+        model="llama3-70b-8192",
+        temperature=0.0,
+    )
+    
+    sql = chat_completion.choices[0].message.content.strip()
+    # Clean up SQL formatting if model added ```sql code blocks anyway
+    if sql.startswith("```"):
+        sql = re.sub(r'^```(sql)?\n', '', sql)
+        sql = re.sub(r'\n```$', '', sql)
+    
+    return sql.strip()
+
+def generate_sql(question: str, database_id: int, api_key: str = None, metadata_db_path="ai-engine/metadata.db") -> str:
+    """
+    Main entry point for generating SQL. Automatically switches between LLM and local rule-based fallback.
+    """
+    schema_text = get_database_schema_text(database_id, metadata_db_path)
+    
+    # Try using Groq if API Key is provided
+    if api_key and api_key.strip() and not api_key.startswith("YOUR_"):
+        try:
+            return generate_sql_llm(question, schema_text, api_key)
+        except Exception as e:
+            print(f"Groq API error, falling back to local NLP. Error: {e}")
+            return generate_sql_rule_based(question, schema_text)
+    else:
+        # Fallback to local regex-based generator
+        return generate_sql_rule_based(question, schema_text)
