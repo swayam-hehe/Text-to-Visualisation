@@ -336,3 +336,172 @@ function recommendChartHeuristic(question, columns, rows, numericCols, categoric
   if (numericCols.length >= 2) {
     return { chart_type: 'scatter', x_axis: numericCols[0], y_axis: numericCols.slice(1), title: question, config: { colors } };
   }
+  return { chart_type: 'table', x_axis: columns[0] || '', y_axis: columns.slice(1), title: question, config: { colors } };
+}
+
+// ── 4. SQL Validation ─────────────────────────────────────────────────────────
+
+/**
+ * Validate that SQL is safe (read-only, no destructive operations).
+ */
+function validateSql(sql) {
+  if (!sql || typeof sql !== 'string') return { valid: false, error: 'Empty SQL query' };
+  const normalized = sql.trim().toUpperCase();
+  const forbidden = ['DROP ', 'DELETE ', 'INSERT ', 'UPDATE ', 'ALTER ', 'CREATE ', 'TRUNCATE ', 'REPLACE ', 'PRAGMA '];
+  for (const kw of forbidden) {
+    if (normalized.includes(kw)) {
+      return { valid: false, error: `Forbidden SQL operation detected: ${kw.trim()}` };
+    }
+  }
+  if (!normalized.startsWith('SELECT') && !normalized.startsWith('WITH')) {
+    return { valid: false, error: 'Only SELECT queries are allowed' };
+  }
+  return { valid: true, error: null };
+}
+
+// ── Rule-Based SQL Generator (extended fallback) ──────────────────────────────
+
+function generateSqlRuleBased(question) {
+  const q = question.toLowerCase().trim();
+
+  if (q === '__dashboard_reload__') {
+    return 'SELECT * FROM sales ORDER BY sale_date DESC LIMIT 50';
+  }
+
+  if (q.includes('top') && q.includes('product') && (q.includes('revenue') || q.includes('sales') || q.includes('amount'))) {
+    const m = q.match(/top\s+(\d+)/);
+    const limit = m ? parseInt(m[1]) : 10;
+    return `SELECT p.name AS product_name, c.name AS category, SUM(s.total_amount) AS total_revenue, COUNT(s.id) AS orders
+FROM sales s JOIN products p ON s.product_id = p.id JOIN categories c ON p.category_id = c.id
+GROUP BY p.id, p.name, c.name ORDER BY total_revenue DESC LIMIT ${limit}`;
+  }
+  if ((q.includes('sales') || q.includes('revenue') || q.includes('amount')) && (q.includes('category') || q.includes('categories'))) {
+    return `SELECT c.name AS category_name, SUM(s.total_amount) AS total_sales, COUNT(s.id) AS order_count, AVG(s.total_amount) AS avg_order_value
+FROM sales s JOIN products p ON s.product_id = p.id JOIN categories c ON p.category_id = c.id
+GROUP BY c.id, c.name ORDER BY total_sales DESC`;
+  }
+  if ((q.includes('sales') || q.includes('revenue')) && (q.includes('month') || q.includes('monthly') || q.includes('trend') || q.includes('time'))) {
+    let yearClause = '';
+    if (q.includes('2025')) yearClause = "WHERE sale_date LIKE '2025%'";
+    else if (q.includes('2026')) yearClause = "WHERE sale_date LIKE '2026%'";
+    return `SELECT strftime('%Y-%m', sale_date) AS month, SUM(total_amount) AS revenue, COUNT(id) AS sales_count, AVG(total_amount) AS avg_sale
+FROM sales ${yearClause} GROUP BY month ORDER BY month ASC`;
+  }
+  if ((q.includes('customer') || q.includes('customers')) && q.includes('city')) return `SELECT city, COUNT(id) AS customer_count FROM customers GROUP BY city ORDER BY customer_count DESC`;
+  if ((q.includes('customer') || q.includes('customers')) && q.includes('country')) return `SELECT country, COUNT(id) AS customer_count FROM customers GROUP BY country ORDER BY customer_count DESC`;
+  if ((q.includes('customer') || q.includes('customers')) && q.includes('segment')) return `SELECT segment, COUNT(id) AS customer_count FROM customers GROUP BY segment ORDER BY customer_count DESC`;
+  if (q.includes('customer') || q.includes('customers')) return `SELECT name, email, city, country, segment, date(created_at) AS join_date FROM customers ORDER BY created_at DESC LIMIT 20`;
+  if ((q.includes('product') || q.includes('products')) && (q.includes('stock') || q.includes('inventory'))) {
+    return `SELECT p.name AS product_name, c.name AS category, p.stock_quantity, p.unit_price
+FROM products p JOIN categories c ON p.category_id = c.id ORDER BY p.stock_quantity ASC`;
+  }
+  if (q.includes('product') || q.includes('products')) return `SELECT p.name AS product_name, c.name AS category, p.unit_price, p.stock_quantity FROM products p JOIN categories c ON p.category_id = c.id ORDER BY p.name ASC`;
+  if (q.includes('employee') || q.includes('employees') || q.includes('staff')) {
+    if (q.includes('department') || q.includes('dept')) return `SELECT department, COUNT(id) AS employee_count, AVG(salary) AS avg_salary FROM employees GROUP BY department ORDER BY employee_count DESC`;
+    return `SELECT id, name, department, position, salary, hire_date FROM employees ORDER BY name ASC LIMIT 20`;
+  }
+  if (q.includes('supplier') || q.includes('suppliers')) return `SELECT id, name, country, contact_email FROM suppliers ORDER BY name ASC`;
+  if (q.includes('inventory') || q.includes('warehouse') || q.includes('stock level')) {
+    return `SELECT p.name AS product_name, i.quantity_in_stock, i.reorder_level, i.warehouse_location FROM inventory i JOIN products p ON i.product_id = p.id ORDER BY i.quantity_in_stock ASC`;
+  }
+  if (q.includes('campaign') || q.includes('marketing')) return `SELECT campaign_name, channel, budget, revenue_generated, start_date, end_date FROM marketing_campaigns ORDER BY revenue_generated DESC`;
+  if (q.includes('support') || q.includes('ticket') || q.includes('tickets')) return `SELECT status, priority, COUNT(id) AS count FROM support_tickets GROUP BY status, priority ORDER BY count DESC`;
+  if (q.includes('review') || q.includes('reviews') || q.includes('rating') || q.includes('ratings')) {
+    return `SELECT p.name AS product_name, AVG(r.rating) AS avg_rating, COUNT(r.id) AS review_count FROM reviews r JOIN products p ON r.product_id = p.id GROUP BY p.id, p.name ORDER BY avg_rating DESC`;
+  }
+  if (q.includes('return') || q.includes('returns') || q.includes('refund') || q.includes('refunds')) return `SELECT reason, COUNT(id) AS return_count, SUM(refund_amount) AS total_refunded FROM returns GROUP BY reason ORDER BY return_count DESC`;
+  if (q.includes('count') || q.includes('summary') || q.includes('overview') || q.includes('total')) {
+    if (q.includes('sales') || q.includes('orders')) return `SELECT COUNT(*) AS total_orders, SUM(total_amount) AS total_revenue, AVG(total_amount) AS average_order_value, MAX(total_amount) AS highest_sale FROM sales`;
+    if (q.includes('customers')) return `SELECT COUNT(*) AS total_customers, COUNT(DISTINCT city) AS cities_covered, COUNT(DISTINCT country) AS countries FROM customers`;
+  }
+  return `SELECT s.id AS transaction_id, c.name AS customer_name, p.name AS product_name, s.sale_date, s.quantity, s.total_amount
+FROM sales s JOIN customers c ON s.customer_id = c.id JOIN products p ON s.product_id = p.id ORDER BY s.sale_date DESC LIMIT 50`;
+}
+
+async function generateDashboardInsights(dashboardName, dashboardDesc, widgetsData, apiKey) {
+  const groq = getGroqClient(apiKey);
+  if (groq && widgetsData && widgetsData.length > 0) {
+    try {
+      const widgetsSummaryText = widgetsData.map((w, index) => {
+        const sampleRows = w.data ? w.data.slice(0, 10) : [];
+        return `Widget #${index + 1}: "${w.question}" (Type: ${w.chart_type})
+Data Sample (up to 10 rows):
+${JSON.stringify(sampleRows, null, 2)}
+`;
+      }).join('\n\n');
+
+      const prompt = `You are a Principal Business Intelligence Analyst.
+You are reviewing a business dashboard named "${dashboardName}".
+Dashboard Description: "${dashboardDesc || 'N/A'}"
+
+Below are the queries and data samples displayed on this dashboard:
+${widgetsSummaryText}
+
+Write a professional executive summary and a list of 4-5 cross-cutting business insights for this dashboard.
+Format your output as a clean Markdown document:
+- Start with a section: "### Executive Summary" followed by a short paragraph.
+- Then, add a section: "### Key Findings & Observations" followed by bullet points.
+- Use **bold** for key numbers, metrics, and trends.
+- Do NOT use emojis, lists of tables, or redundant introductions. Focus on cross-cutting trends (e.g. if one widget shows sales trends and another shows product category performance, connect the dots!).
+- Be specific and use the actual values from the data.
+
+Markdown Output:`;
+
+      const response = await groq.chat.completions.create({
+        model: PRIMARY_MODEL,
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0.4,
+        max_tokens: MAX_TOKENS_INS,
+      });
+
+      return response.choices[0]?.message?.content?.trim() || 'No insights could be generated.';
+    } catch (err) {
+      console.warn('[AI Engine] Dashboard LLM insight generation failed, using fallback:', err.message);
+    }
+  }
+  return generateDashboardInsightsFallback(dashboardName, widgetsData);
+}
+
+function generateDashboardInsightsFallback(dashboardName, widgetsData) {
+  let summary = `### Executive Summary\nThis is a rule-based summary for the **${dashboardName}** dashboard. It contains **${widgetsData.length} widgets** analyzing active database tables.\n\n### Key Findings & Observations\n`;
+  
+  if (!widgetsData || widgetsData.length === 0) {
+    return summary + `- No widgets are currently added to this dashboard. Go to the Edit Mode or Query Workspace to add some charts!`;
+  }
+
+  widgetsData.forEach((w) => {
+    if (w.data && w.data.length > 0) {
+      const numericCols = Object.keys(w.data[0]).filter(col => typeof w.data[0][col] === 'number');
+      
+      if (numericCols.length > 0) {
+        const firstNum = numericCols[0];
+        const vals = w.data.map(r => r[firstNum]).filter(v => typeof v === 'number');
+        if (vals.length > 0) {
+          const sum = vals.reduce((a, b) => a + b, 0);
+          const avg = (sum / vals.length).toFixed(2);
+          summary += `- For **"${w.question}"**: analyzed **${w.data.length} records**. The metric **${firstNum}** has a total sum of **${Number(sum.toFixed(2)).toLocaleString()}** and average of **${avg}**.\n`;
+          return;
+        }
+      }
+      summary += `- For **"${w.question}"**: returned **${w.data.length} rows** of data.\n`;
+    } else {
+      summary += `- For **"${w.question}"**: query returned empty results or failed to fetch.\n`;
+    }
+  });
+
+  return summary;
+}
+
+// ── Exports ───────────────────────────────────────────────────────────────────
+
+module.exports = {
+  generateSql,
+  generateInsights,
+  recommendChart,
+  validateSql,
+  getSchemaText,
+  generateSqlRuleBased,
+  getGroqClient,
+  generateDashboardInsights,
+};
+
