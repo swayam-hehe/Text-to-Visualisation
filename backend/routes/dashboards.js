@@ -411,3 +411,210 @@ router.put('/widgets/:id', (req, res) => {
        WHERE w.id = ?`,
       [widgetId],
       (err, row) => {
+        if (err) return res.status(500).json({ error: err.message });
+        if (!row) return res.status(404).json({ error: 'Widget not found.' });
+
+        const { visualization_id, query_id } = row;
+
+        const updateViz = () => {
+          if (chart_type || chart_config) {
+            const updates = [];
+            const params = [];
+            if (chart_type) {
+              updates.push('chart_type = ?');
+              params.push(chart_type);
+            }
+            if (chart_config) {
+              updates.push('chart_config = ?');
+              params.push(JSON.stringify(chart_config));
+            }
+            params.push(visualization_id);
+
+            db.run(
+              `UPDATE visualizations SET ${updates.join(', ')} WHERE id = ?`,
+              params,
+              (vErr) => {
+                if (vErr) return res.status(500).json({ error: vErr.message });
+                res.json({ success: true, message: 'Widget customized successfully.' });
+              }
+            );
+          } else {
+            res.json({ success: true, message: 'Widget title updated successfully.' });
+          }
+        };
+
+        // 2. Update query title (question) if provided
+        if (question) {
+          db.run(
+            `UPDATE query_history SET question = ? WHERE id = ?`,
+            [question, query_id],
+            (qErr) => {
+              if (qErr) return res.status(500).json({ error: qErr.message });
+              updateViz();
+            }
+          );
+        } else {
+          updateViz();
+        }
+      }
+    );
+  });
+});
+
+// POST /:id/widgets/import-query - Import query history as a widget
+router.post('/:id/widgets/import-query', (req, res) => {
+  const dashboardId = req.params.id;
+  const { query_id, chart_type } = req.body;
+  const db = req.app.get('db');
+  const createdAt = new Date().toISOString();
+
+  if (!query_id) {
+    return res.status(400).json({ error: 'query_id is required for importing.' });
+  }
+
+  db.serialize(() => {
+    // 1. Check if the query exists
+    db.get(
+      `SELECT database_id, question, generated_sql FROM query_history WHERE id = ?`,
+      [query_id],
+      (qErr, queryRow) => {
+        if (qErr) return res.status(500).json({ error: qErr.message });
+        if (!queryRow) return res.status(404).json({ error: 'Query not found in history.' });
+
+        // 2. Check if a visualization already exists for this query
+        db.get(
+          `SELECT id, chart_type, chart_config FROM visualizations WHERE query_id = ?`,
+          [query_id],
+          (vErr, vizRow) => {
+            if (vErr) return res.status(500).json({ error: vErr.message });
+
+            const addWidgetToDashboard = (vizId) => {
+              db.run(
+                `INSERT INTO dashboard_widgets (dashboard_id, visualization_id, position_x, position_y, width, height)
+                 VALUES (?, ?, ?, ?, ?, ?)`,
+                [dashboardId, vizId, 0, 0, 6, 4],
+                function (wErr) {
+                  if (wErr) return res.status(500).json({ error: wErr.message });
+                  res.status(201).json({
+                    success: true,
+                    widget_id: this.lastID,
+                    visualization_id: vizId
+                  });
+                }
+              );
+            };
+
+            if (vizRow) {
+              // Visualization exists, just use it
+              addWidgetToDashboard(vizRow.id);
+            } else {
+              // Create default visualization
+              const type = chart_type || 'bar';
+              const config = {
+                chart_type: type,
+                x_axis: '', // Will fall back or be custom mapped
+                y_axis: [],
+                colors: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6']
+              };
+
+              db.run(
+                `INSERT INTO visualizations (query_id, chart_type, chart_config, created_at)
+                 VALUES (?, ?, ?, ?)`,
+                [query_id, type, JSON.stringify(config), createdAt],
+                function (insErr) {
+                  if (insErr) return res.status(500).json({ error: insErr.message });
+                  addWidgetToDashboard(this.lastID);
+                }
+              );
+            }
+          }
+        );
+      }
+    );
+  });
+});
+
+// GET /:id/ai-insights - Generate AI insights for the dashboard
+router.get('/:id/ai-insights', async (req, res) => {
+  const dashboardId = req.params.id;
+  const db = req.app.get('db');
+  const api_key = req.query.api_key;
+
+  const resolvedApiKey = (api_key && api_key.trim() && !api_key.startsWith('YOUR_'))
+    ? api_key.trim()
+    : process.env.GROQ_API_KEY;
+
+  try {
+    // 1. Fetch dashboard name and description
+    const dashboard = await new Promise((resolve, reject) => {
+      db.get(`SELECT name, description FROM dashboards WHERE id = ?`, [dashboardId], (err, row) => {
+        if (err) return reject(err);
+        resolve(row);
+      });
+    });
+
+    if (!dashboard) {
+      return res.status(404).json({ error: 'Dashboard not found.' });
+    }
+
+    // 2. Fetch all widgets in this dashboard
+    const widgets = await new Promise((resolve, reject) => {
+      db.all(
+        `SELECT w.id as widget_id, w.width, w.height, 
+                v.chart_type, v.chart_config,
+                q.question, q.generated_sql, q.database_id
+         FROM dashboard_widgets w
+         JOIN visualizations v ON w.visualization_id = v.id
+         JOIN query_history q ON v.query_id = q.id
+         WHERE w.dashboard_id = ?`,
+        [dashboardId],
+        (err, rows) => {
+          if (err) return reject(err);
+          resolve(rows);
+        }
+      );
+    });
+
+    if (widgets.length === 0) {
+      return res.json({
+        insights: `### Executive Summary\nNo charts found on this dashboard. Go to the Edit Mode or Query Workspace to add some charts!`
+      });
+    }
+
+    // 3. Run queries for each widget to gather data samples
+    const widgetsWithData = [];
+    for (const widget of widgets) {
+      try {
+        const result = await queriesRouter.executeQuery(widget.database_id, widget.generated_sql, db);
+        widgetsWithData.push({
+          question: widget.question,
+          chart_type: widget.chart_type,
+          data: result.rows || []
+        });
+      } catch (execErr) {
+        console.warn(`[Dashboard AI] Failed to fetch data for widget "${widget.question}":`, execErr.message);
+        widgetsWithData.push({
+          question: widget.question,
+          chart_type: widget.chart_type,
+          data: []
+        });
+      }
+    }
+
+    // 4. Send to AI Engine to write summary and cross-cutting insights
+    const insights = await aiEngine.generateDashboardInsights(
+      dashboard.name,
+      dashboard.description,
+      widgetsWithData,
+      resolvedApiKey
+    );
+
+    res.json({ insights });
+
+  } catch (err) {
+    console.error('[Dashboard AI] Insights pipeline failed:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+module.exports = router;
