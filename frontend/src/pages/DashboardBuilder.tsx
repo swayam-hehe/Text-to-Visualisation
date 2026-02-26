@@ -716,3 +716,243 @@ export default function DashboardBuilder() {
               <Plus className="w-4 h-4" />
               Create Dashboard
             </button>
+            
+            <button
+              onClick={handleRecommendDashboard}
+              disabled={generating || !activeDatabase}
+              className={`flex-1 sm:flex-initial py-2.5 px-4 rounded-xl text-xs font-bold text-white transition-all shadow-md active:scale-95 flex items-center justify-center gap-1.5 border ${
+                !activeDatabase 
+                  ? 'bg-slate-800 border-slate-700 text-slate-500 cursor-not-allowed' 
+                  : generating 
+                    ? 'bg-blue-600/50 cursor-wait'
+                    : 'bg-blue-600/10 border-blue-500/20 text-blue-400 hover:bg-blue-600 hover:text-white'
+              }`}
+            >
+              {generating && (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              )}
+              AI Quick Dashboard
+            </button>
+          </div>
+        </div>
+
+        {error && (
+          <div className="p-4 bg-red-950/40 border border-red-500/30 text-red-200 text-xs rounded-xl">
+            {error}
+          </div>
+        )}
+
+        {success && (
+          <div className="p-4 bg-emerald-950/40 border border-emerald-500/30 text-emerald-200 text-xs rounded-xl">
+            {success}
+          </div>
+        )}
+
+        {/* Dashboards List Cards Grid (Full width) */}
+        {dashboards.length === 0 ? (
+          <div className="border border-dashed border-darkBorder rounded-2xl py-24 text-center bg-darkSidebar/5 space-y-3">
+            <Grid className="w-12 h-12 text-slate-700 mx-auto" />
+            <div>
+              <h4 className="font-bold text-slate-400 text-sm">No dashboards created yet</h4>
+              <p className="text-slate-500 text-xs mt-1">Click the "Create Dashboard" button to start designing your analytics workspace.</p>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+            {dashboards.map(d => (
+              <div
+                key={d.id}
+                onClick={() => setActiveDashboardId(d.id)}
+                className="bg-darkSidebar/20 hover:bg-darkSidebar/30 border border-darkBorder hover:border-slate-600 rounded-2xl p-5 cursor-pointer transition-all hover:scale-[1.01] hover:shadow-lg flex flex-col justify-between h-[160px] group relative"
+              >
+                <div className="space-y-1">
+                  <div className="flex justify-between items-start">
+                    <span className="p-2 bg-blue-500/10 border border-blue-500/20 text-blue-400 rounded-xl">
+                      <FileText className="w-4 h-4" />
+                    </span>
+                    
+                    <button
+                      onClick={(e) => handleDeleteDashboard(e, d.id)}
+                      className="text-slate-600 hover:text-red-400 p-1.5 hover:bg-red-500/10 rounded-lg transition-colors absolute top-4 right-4"
+                      title="Delete dashboard"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <h3 className="font-bold text-slate-200 text-xs pr-6 truncate pt-2">{d.name}</h3>
+                  <p className="text-[10px] text-slate-505 line-clamp-2 leading-relaxed mt-1 text-slate-500">
+                    {d.description || 'No description provided.'}
+                  </p>
+                </div>
+
+                <div className="flex justify-between items-center text-[9px] font-bold text-slate-500 border-t border-darkBorder/40 pt-2 shrink-0">
+                  <span>{new Date(d.created_at).toLocaleDateString()}</span>
+                  <span className="text-blue-500 group-hover:underline flex items-center gap-0.5">
+                    Open Canvas →
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* CREATE NEW DASHBOARD POPUP MODAL */}
+        {showCreateModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
+            <div className="bg-darkSidebar border border-darkBorder w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-4">
+              
+              <div className="flex justify-between items-center border-b border-darkBorder pb-3">
+                <div>
+                  <h3 className="font-bold text-slate-200 text-sm">Create New Dashboard</h3>
+                  <p className="text-[10px] text-slate-500 mt-0.5">Define name and description to initialize canvas workspace</p>
+                </div>
+                <button 
+                  onClick={() => { setShowCreateModal(false); setNewDashName(''); setNewDashDesc(''); }}
+                  className="text-slate-500 hover:text-slate-300 font-bold"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <form onSubmit={(e) => { handleCreateDashboard(e); setShowCreateModal(false); }} className="space-y-4 text-xs">
+                <div className="space-y-1.5">
+                  <label className="text-slate-400 font-semibold uppercase tracking-wider block">Dashboard Name</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Sales Metrics 2026"
+                    className="w-full bg-darkBg border border-darkBorder rounded-xl p-2.5 text-slate-200 text-xs focus:outline-none focus:border-blue-500 font-medium"
+                    value={newDashName}
+                    onChange={(e) => setNewDashName(e.target.value)}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-slate-400 font-semibold uppercase tracking-wider block">Description (Optional)</label>
+                  <textarea
+                    placeholder="Summarize the core KPIs and metrics analyzed in this layout"
+                    className="w-full bg-darkBg border border-darkBorder rounded-xl p-2.5 text-slate-200 text-xs focus:outline-none focus:border-blue-500 h-24 resize-none leading-relaxed"
+                    value={newDashDesc}
+                    onChange={(e) => setNewDashDesc(e.target.value)}
+                  />
+                </div>
+
+                <div className="flex gap-3 pt-3 border-t border-darkBorder/40">
+                  <button
+                    type="button"
+                    onClick={() => { setShowCreateModal(false); setNewDashName(''); setNewDashDesc(''); }}
+                    className="flex-1 bg-darkBg hover:bg-slate-800 border border-darkBorder text-slate-300 font-semibold py-2 rounded-xl transition-all"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-semibold py-2 rounded-xl transition-all shadow-md"
+                  >
+                    Create & Open
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // VIEW 2: Dashboard Editor View (Canvas + Slide-out Right Drawer)
+  return (
+    <div className="space-y-6 flex flex-col h-full min-h-[500px]">
+
+      {/* Editor top navigation and action bar */}
+      <div className="bg-slate-900 border border-darkBorder rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 shrink-0 shadow-lg">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setActiveDashboardId(null)}
+            className="p-2 bg-darkBg border border-darkBorder hover:border-slate-600 hover:text-white rounded-xl transition-all"
+            title="Back to portal list"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-bold text-slate-200 leading-none">{dashboardDetails?.name}</h2>
+              <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-blue-500/10 border border-blue-500/20 text-blue-400">Editor</span>
+            </div>
+            <p className="text-[10px] text-slate-500 mt-1">{dashboardDetails?.description || 'No description provided.'}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 flex-wrap md:flex-nowrap justify-end">
+          
+          {/* Mode toggle */}
+          <div className="flex border border-darkBorder bg-darkBg rounded-xl p-1 shrink-0">
+            <button
+              onClick={() => { setIsEditMode(false); setIsDrawerOpen(false); }}
+              className={`flex items-center gap-1.5 py-1 px-3 text-[10px] font-bold rounded-lg transition-colors ${
+                !isEditMode ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Eye className="w-3 h-3" />
+              View
+            </button>
+            <button
+              onClick={() => setIsEditMode(true)}
+              className={`flex items-center gap-1.5 py-1 px-3 text-[10px] font-bold rounded-lg transition-colors ${
+                isEditMode ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Edit3 className="w-3 h-3" />
+              Edit
+            </button>
+          </div>
+
+          {/* Right drawer toggler (Add visual button) */}
+          {isEditMode && (
+            <button
+              onClick={() => setIsDrawerOpen(!isDrawerOpen)}
+              className={`py-1.5 px-3 rounded-xl text-[10px] font-bold border transition-all flex items-center gap-1.5 ${
+                isDrawerOpen 
+                  ? 'bg-blue-600/10 border-blue-500/30 text-blue-400' 
+                  : 'bg-blue-600 border-blue-600 hover:bg-blue-500 text-white shadow-sm'
+              }`}
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add Visuals / AI Suggestions
+            </button>
+          )}
+
+          {/* Generate narrative summaries */}
+          {dashboardDetails?.widgets.length > 0 && (
+            <button
+              onClick={handleGenerateAiNarrative}
+              className="bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white text-[10px] font-bold py-1.5 px-3 rounded-xl flex items-center gap-1.5 transition-all shadow-md active:scale-95"
+            >
+              Smart Narrative
+            </button>
+          )}
+
+          {!activeDatabase && (
+            <span className="text-[10px] text-amber-400 flex items-center gap-1 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-full shrink-0">
+              <HardDrive className="w-3 h-3" />
+              DB Offline
+            </span>
+          )}
+
+        </div>
+      </div>
+
+      {/* Editor main layout workspace */}
+      <div className="flex flex-1 gap-6 relative min-h-0">
+        
+        {/* Left canvas board (takes up remaining space) */}
+        {loading ? (
+          <div className="flex-1 flex flex-col items-center justify-center py-20 bg-darkSidebar/20 border border-darkBorder rounded-2xl h-[400px]">
+            <RefreshCw className="w-8 h-8 text-blue-500 animate-spin mb-3" />
+            <p className="text-slate-400 text-sm font-medium animate-pulse">Assembling widgets layout...</p>
+          </div>
+        ) : (
+          <div className="flex-1 space-y-6 overflow-y-auto pr-1 pb-6 min-w-0">
+
