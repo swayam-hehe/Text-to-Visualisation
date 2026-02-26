@@ -477,3 +477,242 @@ export default function DashboardBuilder() {
         name: newDashName,
         description: newDashDesc
       });
+      setSuccess('Dashboard created!');
+      setNewDashName('');
+      setNewDashDesc('');
+      await fetchDashboards();
+      setActiveDashboardId(res.data.id); // Open it immediately
+    } catch (err) {
+      setError('Failed to create dashboard.');
+    }
+  };
+
+  const handleDeleteDashboard = async (e: React.MouseEvent, id: number) => {
+    e.stopPropagation(); // Stop clicking card
+    if (!confirm('Are you sure you want to delete this entire dashboard? All widgets inside will be lost.')) return;
+    setError('');
+    setSuccess('');
+    try {
+      await api.delete(`/dashboards/${id}`);
+      setSuccess('Dashboard deleted.');
+      if (activeDashboardId === id) {
+        setActiveDashboardId(null);
+        setDashboardDetails(null);
+      }
+      fetchDashboards();
+    } catch (err) {
+      setError('Failed to delete.');
+    }
+  };
+
+  const handleRemoveWidget = async (widgetId: number) => {
+    try {
+      await api.delete(`/dashboards/widgets/${widgetId}`);
+      if (activeDashboardId) {
+        loadDashboardDetails(activeDashboardId);
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleUpdateWidgetWidth = async (widgetId: number, increase: boolean) => {
+    if (!dashboardDetails) return;
+    const layout = dashboardDetails.widgets.map((w: any) => {
+      let width = w.width;
+      if (w.id === widgetId) {
+        width = increase ? Math.min(12, width + 2) : Math.max(4, width - 2);
+      }
+      return { widget_id: w.id, position_x: w.position_x, position_y: w.position_y, width, height: w.height };
+    });
+    try {
+      await api.put(`/dashboards/${activeDashboardId}/widgets/layout`, { layout });
+      if (activeDashboardId) loadDashboardDetails(activeDashboardId);
+    } catch (err) { console.error(err); }
+  };
+
+  const handleUpdateWidgetHeight = async (widgetId: number, increase: boolean) => {
+    if (!dashboardDetails) return;
+    const layout = dashboardDetails.widgets.map((w: any) => {
+      let height = w.height;
+      if (w.id === widgetId) {
+        height = increase ? Math.min(8, height + 1) : Math.max(3, height - 1);
+      }
+      return { widget_id: w.id, position_x: w.position_x, position_y: w.position_y, width: w.width, height };
+    });
+    try {
+      await api.put(`/dashboards/${activeDashboardId}/widgets/layout`, { layout });
+      if (activeDashboardId) loadDashboardDetails(activeDashboardId);
+    } catch (err) { console.error(err); }
+  };
+
+  const handleMoveWidgetOrder = async (widgetId: number, direction: 'up' | 'down') => {
+    if (!dashboardDetails) return;
+    const widgets = [...dashboardDetails.widgets];
+    const index = widgets.findIndex(w => w.id === widgetId);
+    if (index === -1) return;
+    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= widgets.length) return;
+    const temp = widgets[index];
+    widgets[index] = widgets[targetIndex];
+    widgets[targetIndex] = temp;
+    const layout = widgets.map((w: any, idx: number) => ({
+      widget_id: w.id,
+      position_x: idx,
+      position_y: 0,
+      width: w.width,
+      height: w.height
+    }));
+    try {
+      await api.put(`/dashboards/${activeDashboardId}/widgets/layout`, { layout });
+      if (activeDashboardId) loadDashboardDetails(activeDashboardId);
+    } catch (err) { console.error(err); }
+  };
+
+  // Import specific saved query to dashboard
+  const handleImportQuery = async (queryId: number) => {
+    if (!activeDashboardId) return;
+    setError('');
+    setSuccess('');
+    try {
+      await api.post(`/dashboards/${activeDashboardId}/widgets/import-query`, {
+        query_id: queryId,
+        chart_type: 'bar' // default type
+      });
+      setSuccess('Query successfully imported to dashboard!');
+      loadDashboardDetails(activeDashboardId);
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Failed to import query.');
+    }
+  };
+
+  // AI Widget builder form
+  const handleCreateAiWidget = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeDashboardId || !activeDatabase || !aiQuestion.trim()) return;
+
+    setAiCreating(true);
+    setError('');
+    setSuccess('');
+    try {
+      const res = await api.post('/queries/ask', {
+        question: aiQuestion,
+        database_id: activeDatabase.id,
+        api_key: groqApiKey
+      });
+
+      if (res.data && res.data.visualization_id) {
+        // Add visual widget
+        await api.post(`/dashboards/${activeDashboardId}/widgets`, {
+          visualization_id: res.data.visualization_id,
+          position_x: 0,
+          position_y: 0,
+          width: 6,
+          height: 4
+        });
+        setSuccess(`AI successfully added chart: "${aiQuestion}"`);
+        setAiQuestion('');
+        loadDashboardDetails(activeDashboardId);
+      }
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Failed to construct AI chart.');
+    } finally {
+      setAiCreating(false);
+    }
+  };
+
+  // AI executive narrative builder
+  const handleGenerateAiNarrative = async () => {
+    if (!activeDashboardId) return;
+    setLoadingNarrative(true);
+    setNarrativeOpen(true);
+    try {
+      const res = await api.get(`/dashboards/${activeDashboardId}/ai-insights?api_key=${groqApiKey}`);
+      setAiNarrative(res.data.insights);
+    } catch (err) {
+      console.error(err);
+      setAiNarrative('Failed to fetch dashboard executive narrative summary.');
+    } finally {
+      setLoadingNarrative(false);
+    }
+  };
+
+  // Widget customizer modal controllers
+  const handleOpenCustomize = async (widget: any) => {
+    setEditingWidget(widget);
+    setEditTitle(widget.query.question || '');
+    const config = widget.visualization.chart_config || {};
+    setEditChartType(config.chart_type || widget.visualization.chart_type || 'bar');
+    setEditXAxis(config.x_axis || '');
+    setEditYAxis(Array.isArray(config.y_axis) ? config.y_axis : (config.y_axis ? [config.y_axis] : []));
+    setEditColorTheme(config.colorTheme || 'blue');
+
+    // Load available data columns from query
+    setLoadingModalCols(true);
+    setEditColumns([]);
+    const result = await executeWidgetSql(widget.query.database_id, widget.query.generated_sql);
+    if (result.success) {
+      setEditColumns(result.columns);
+    }
+    setLoadingModalCols(false);
+  };
+
+  const handleSaveCustomization = async () => {
+    if (!editingWidget || !activeDashboardId) return;
+
+    // Pick colors based on palette selection
+    let colors = CHART_COLORS;
+    if (editColorTheme === 'emerald') colors = ['#10b981', '#059669', '#34d399', '#6ee7b7'];
+    else if (editColorTheme === 'amber') colors = ['#f59e0b', '#d97706', '#fbbf24', '#fcd34d'];
+    else if (editColorTheme === 'violet') colors = ['#8b5cf6', '#7c3aed', '#a78bfa', '#c4b5fd'];
+    else if (editColorTheme === 'rose') colors = ['#f43f5e', '#e11d48', '#fda4af', '#fecdd3'];
+    else if (editColorTheme === 'coolGray') colors = ['#64748b', '#475569', '#94a3b8', '#cbd5e1'];
+    else if (editColorTheme === 'rainbow') colors = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#f97316'];
+
+    const payload = {
+      question: editTitle,
+      chart_type: editChartType,
+      chart_config: {
+        chart_type: editChartType,
+        x_axis: editXAxis,
+        y_axis: editYAxis,
+        colors,
+        colorTheme: editColorTheme
+      }
+    };
+
+    try {
+      await api.put(`/dashboards/widgets/${editingWidget.id}`, payload);
+      setSuccess('Visual customized successfully!');
+      setEditingWidget(null);
+      loadDashboardDetails(activeDashboardId);
+    } catch (err) {
+      console.error(err);
+      alert('Failed to save customization details.');
+    }
+  };
+
+  const filteredHistory = historyQueries.filter(q => 
+    q.question.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  // VIEW 1: Dashboards Portal (Listing + Create Panel)
+  if (activeDashboardId === null) {
+    return (
+      <div className="space-y-6 w-full py-4">
+        
+        {/* Portal top actions bar */}
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-darkBorder/60 pb-4 gap-4">
+          <div>
+            <h1 className="text-xl font-bold text-slate-200">My Dashboards</h1>
+            <p className="text-xs text-slate-505 mt-1 text-slate-500">Select an existing workspace or build a new visual dashboard layout</p>
+          </div>
+          
+          <div className="flex items-center gap-3 w-full sm:w-auto">
+            <button
+              onClick={() => setShowCreateModal(true)}
+              className="flex-1 sm:flex-initial bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold py-2.5 px-4 rounded-xl flex items-center justify-center gap-1.5 transition-all shadow-md active:scale-95 hover:shadow-blue-600/15"
+            >
+              <Plus className="w-4 h-4" />
+              Create Dashboard
+            </button>
