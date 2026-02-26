@@ -238,3 +238,242 @@ function renderChart(chartType: string, xAxis: string, yAxis: string[], data: an
             <Tooltip contentStyle={{ backgroundColor: 'var(--bg-sidebar)', borderColor: 'var(--border-color)', color: 'var(--slate-100)', fontSize: 10 }} />
           </PieChart>
         </ResponsiveContainer>
+      );
+    case 'scatter':
+      return (
+        <ResponsiveContainer width="100%" height="100%">
+          <ScatterChart>
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--slate-700)" />
+            <XAxis type="number" dataKey={xKey} stroke="var(--slate-400)" tick={{ fontSize: 9 }} />
+            <YAxis type="number" dataKey={yKeys[0]} stroke="var(--slate-400)" tick={{ fontSize: 9 }} />
+            <Tooltip contentStyle={{ backgroundColor: 'var(--bg-sidebar)', borderColor: 'var(--border-color)', color: 'var(--slate-100)', fontSize: 10 }} />
+            <Scatter data={data} fill={colors[0]} />
+          </ScatterChart>
+        </ResponsiveContainer>
+      );
+    default:
+      return (
+        <div className="overflow-auto h-full">
+          <table className="w-full text-left text-[10px] border-collapse">
+            <thead>
+              <tr className="border-b border-darkBorder text-slate-400">
+                {Object.keys(data[0] || {}).map(col => (
+                  <th key={col} className="pb-2 px-2">{col}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-darkBorder/30">
+              {data.slice(0, 30).map((row, ri) => (
+                <tr key={ri} className="hover:bg-darkSidebar/20">
+                  {Object.keys(data[0]).map(col => (
+                    <td key={col} className="py-1.5 px-2 text-slate-300">{row[col] === null ? '-' : String(row[col])}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+  }
+}
+
+// Sub-component to fetch data and render a chart for a specific widget
+function DashboardWidget({ widget, onDelete, onCustomize, isEditMode }: WidgetDataProps) {
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  // Extract config with fallbacks
+  const config = widget.visualization.chart_config || {};
+  const chart_type = config.chart_type || widget.visualization.chart_type || 'bar';
+  const x_axis = config.x_axis || '';
+  const y_axis = Array.isArray(config.y_axis) ? config.y_axis : (config.y_axis ? [config.y_axis] : []);
+  const customColors = config.colors || [];
+
+  useEffect(() => {
+    const load = async () => {
+      setLoading(true);
+      setError('');
+      const result = await executeWidgetSql(widget.query.database_id, widget.query.generated_sql);
+      if (result.success) {
+        setData(result.rows);
+      } else {
+        setError(result.error || 'Query failed');
+      }
+      setLoading(false);
+    };
+    load();
+  }, [widget.query.generated_sql, widget.query.database_id]);
+
+  return (
+    <div className="w-full h-full flex flex-col">
+      <div className="flex justify-between items-start mb-2 shrink-0">
+        <div className="min-w-0 pr-2">
+          <h4 className="font-bold text-slate-200 text-xs truncate" title={widget.query.question}>
+            {widget.query.question === '__dashboard_reload__' ? 'Dashboard Chart' : widget.query.question}
+          </h4>
+          <p className="text-[10px] text-slate-500 italic mt-0.5 capitalize">
+            {chart_type} chart
+          </p>
+        </div>
+        {isEditMode && (
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              onClick={() => onCustomize(widget)}
+              className="text-slate-500 hover:text-blue-400 p-1 hover:bg-blue-500/10 rounded-lg transition-colors"
+              title="Customize settings"
+            >
+              <Settings className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => onDelete(widget.id)}
+              className="text-slate-500 hover:text-red-400 p-1 hover:bg-red-500/10 rounded-lg transition-colors"
+              title="Remove widget"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="flex-1 min-h-0 bg-darkBg/30 border border-darkBorder/40 rounded-xl p-2">
+        {loading ? (
+          <div className="flex items-center justify-center h-full text-slate-500 text-xs gap-2">
+            <RefreshCw className="w-4 h-4 animate-spin" /> Loading data...
+          </div>
+        ) : error ? (
+          <div className="flex flex-col items-center justify-center h-full p-4 text-center text-xs text-red-400 gap-2">
+            <AlertTriangle className="w-5 h-5 text-red-500" />
+            <p>{error}</p>
+          </div>
+        ) : (
+          renderChart(chart_type, x_axis, y_axis, data, customColors)
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function DashboardBuilder() {
+  const { dashboards, setDashboards, activeDatabase, groqApiKey } = useStore();
+  const [activeDashboardId, setActiveDashboardId] = useState<number | null>(null);
+  const [dashboardDetails, setDashboardDetails] = useState<any>(null);
+  
+  const [newDashName, setNewDashName] = useState('');
+  const [newDashDesc, setNewDashDesc] = useState('');
+  
+  const [loading, setLoading] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [showCreateModal, setShowCreateModal] = useState(false);
+
+  // Sider drawer options (Right drawer sliding panel inside canvas editor)
+  const [drawerTab, setDrawerTab] = useState<'import' | 'ai'>('import');
+  const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
+  const [isEditMode, setIsEditMode] = useState<boolean>(true);
+  const [historyQueries, setHistoryQueries] = useState<any[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // AI Assistant Box
+  const [aiQuestion, setAiQuestion] = useState('');
+  const [aiCreating, setAiCreating] = useState(false);
+
+  // AI Dashboard Summary State
+  const [aiNarrative, setAiNarrative] = useState('');
+  const [loadingNarrative, setLoadingNarrative] = useState(false);
+  const [narrativeOpen, setNarrativeOpen] = useState(false);
+
+  // Widget Customizer modal state
+  const [editingWidget, setEditingWidget] = useState<any>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editChartType, setEditChartType] = useState('bar');
+  const [editXAxis, setEditXAxis] = useState('');
+  const [editYAxis, setEditYAxis] = useState<string[]>([]);
+  const [editColorTheme, setEditColorTheme] = useState('blue');
+  const [editColumns, setEditColumns] = useState<string[]>([]);
+  const [loadingModalCols, setLoadingModalCols] = useState(false);
+
+  const fetchDashboards = async () => {
+    try {
+      const res = await api.get('/dashboards');
+      setDashboards(res.data);
+      // Keep activeDashboardId as null on initial load to display portal list!
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const fetchQueryHistory = async () => {
+    try {
+      const res = await api.get('/queries/history');
+      const successful = res.data.filter((q: any) => q.status === 'success');
+      setHistoryQueries(successful);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  useEffect(() => {
+    fetchDashboards();
+    fetchQueryHistory();
+  }, []);
+
+  const loadDashboardDetails = async (id: number) => {
+    setLoading(true);
+    setError('');
+    setAiNarrative(''); 
+    setNarrativeOpen(false);
+    setIsDrawerOpen(false); // Reset drawer
+    try {
+      const res = await api.get(`/dashboards/${id}`);
+      setDashboardDetails(res.data);
+    } catch (err) {
+      console.error(err);
+      setError('Failed to fetch dashboard layout detail.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeDashboardId) {
+      loadDashboardDetails(activeDashboardId);
+    } else {
+      setDashboardDetails(null);
+    }
+  }, [activeDashboardId]);
+
+  const handleRecommendDashboard = async () => {
+    if (!activeDatabase) return;
+    setGenerating(true);
+    setError('');
+    setSuccess('');
+    try {
+      const res = await api.post('/dashboards/recommend', {
+        database_id: activeDatabase.id,
+        api_key: groqApiKey
+      });
+      if (res.data && res.data.dashboard_id) {
+        setSuccess('AI recommended dashboard generated successfully!');
+        await fetchDashboards();
+        setActiveDashboardId(res.data.dashboard_id);
+      }
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Failed to auto-generate recommended dashboard.');
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleCreateDashboard = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newDashName.trim()) return;
+
+    setError('');
+    setSuccess('');
+    try {
+      const res = await api.post('/dashboards', {
+        name: newDashName,
+        description: newDashDesc
+      });
