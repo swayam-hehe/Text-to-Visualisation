@@ -956,3 +956,243 @@ export default function DashboardBuilder() {
         ) : (
           <div className="flex-1 space-y-6 overflow-y-auto pr-1 pb-6 min-w-0">
 
+          {/* AI Smart Narrative Executive Panel */}
+          {narrativeOpen && (
+            <div className="bg-slate-900 border border-darkBorder rounded-2xl p-5 space-y-4 shadow-xl relative overflow-hidden transition-all duration-300 border-l-4 border-l-emerald-500 shrink-0">
+              <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/5 rounded-full blur-xl"></div>
+              
+              <div className="flex justify-between items-center border-b border-darkBorder/60 pb-3">
+                <h3 className="font-bold text-slate-200 text-xs flex items-center gap-1.5">
+                  AI Smart Narrative Executive Summary
+                </h3>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={handleGenerateAiNarrative}
+                    disabled={loadingNarrative}
+                    className="text-[9px] font-bold text-slate-400 hover:text-slate-200 bg-darkBg border border-darkBorder px-2.5 py-1 rounded-lg flex items-center gap-1"
+                  >
+                    <RefreshCw className={`w-2.5 h-2.5 ${loadingNarrative ? 'animate-spin' : ''}`} />
+                    Regenerate
+                  </button>
+                  <button
+                    onClick={() => setNarrativeOpen(false)}
+                    className="text-slate-500 hover:text-slate-300 text-[10px] font-bold px-2 py-1"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              {loadingNarrative ? (
+                <div className="flex flex-col items-center justify-center py-6 text-slate-400 text-xs gap-3">
+                  <RefreshCw className="w-5 h-5 text-emerald-500 animate-spin" />
+                  <div className="text-center space-y-1">
+                    <p className="font-semibold animate-pulse text-emerald-400">Consulting AI Analyst...</p>
+                    <p className="text-[9px] text-slate-500">Executing SQL queries, compiling chart models, drafting brief...</p>
+                  </div>
+                </div>
+              ) : (
+                <div className="prose prose-invert max-w-none text-slate-300 leading-relaxed text-xs">
+                  {aiNarrative ? (
+                    <div className="space-y-3.5">
+                      {aiNarrative.split('\n\n').map((block, idx) => {
+                        if (block.startsWith('###')) {
+                          return (
+                            <h4 key={idx} className="text-emerald-400 font-bold text-xs mt-3 flex items-center gap-1 border-b border-darkBorder/30 pb-1">
+                              {block.replace('###', '').trim()}
+                            </h4>
+                          );
+                        }
+                        if (block.trim().startsWith('-')) {
+                          return (
+                            <ul key={idx} className="space-y-1.5 pl-4 list-disc">
+                              {block.split('\n').map((li, lIdx) => {
+                                const cleanedLi = li.replace(/^-\s*/, '');
+                                return (
+                                  <li key={lIdx} dangerouslySetInnerHTML={{ 
+                                    __html: cleanedLi.replace(/\*\*(.*?)\*\*/g, '<strong class="text-white">$1</strong>') 
+                                  }} />
+                                );
+                              })}
+                            </ul>
+                          );
+                        }
+                        return (
+                          <p key={idx} dangerouslySetInnerHTML={{ 
+                            __html: block.replace(/\*\*(.*?)\*\*/g, '<strong class="text-white">$1</strong>') 
+                          }} />
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-slate-500 italic">No summary generated.</p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Widgets Canvas Board */}
+          {dashboardDetails?.widgets.length === 0 ? (
+            <div className="border border-dashed border-darkBorder rounded-2xl p-16 text-center bg-darkSidebar/10">
+              <Grid className="w-12 h-12 text-slate-600 mx-auto mb-3" />
+              <h3 className="font-semibold text-slate-300 mb-1">No widgets on this dashboard</h3>
+              <p className="text-slate-500 text-xs max-w-xs mx-auto">
+                Click the <strong>➕ Add Visuals</strong> button in the top right to import charts or get AI recommendations.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+              {dashboardDetails?.widgets.map((widget: any, idx: number) => {
+                const widthClasses = {
+                  4: 'md:col-span-4',
+                  6: 'md:col-span-6',
+                  8: 'md:col-span-8',
+                  10: 'md:col-span-10',
+                  12: 'md:col-span-12'
+                }[widget.width as 4|6|8|10|12] || 'md:col-span-6';
+
+                const heightStyle = {
+                  3: 'h-[250px]',
+                  4: 'h-[300px]',
+                  5: 'h-[350px]',
+                  6: 'h-[400px]',
+                  7: 'h-[450px]',
+                  8: 'h-[500px]'
+                }[widget.height as 3|4|5|6|7|8] || 'h-[320px]';
+
+                return (
+                  <div
+                    key={widget.id}
+                    className={`bg-darkSidebar/40 border ${isEditMode ? 'border-darkBorder hover:border-slate-500' : 'border-darkBorder/40'} rounded-2xl p-5 flex flex-col group transition-all duration-300 ${widthClasses} ${heightStyle}`}
+                  >
+                    <div className="flex-1 min-h-0">
+                      <DashboardWidget 
+                        widget={widget} 
+                        onDelete={handleRemoveWidget} 
+                        onCustomize={handleOpenCustomize}
+                        isEditMode={isEditMode}
+                      />
+                    </div>
+
+                    {/* Widget control bar - only display in edit mode */}
+                    {isEditMode && (
+                      <div className="flex items-center justify-between border-t border-darkBorder/60 pt-3 mt-3 opacity-0 group-hover:opacity-100 transition-all shrink-0">
+                        <div className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-400">
+                          <span>Sizing:</span>
+                          <button onClick={() => handleUpdateWidgetWidth(widget.id, true)} className="px-1.5 py-0.5 bg-darkBg border border-darkBorder hover:text-slate-200 rounded" title="Make wider">+ W</button>
+                          <button onClick={() => handleUpdateWidgetWidth(widget.id, false)} className="px-1.5 py-0.5 bg-darkBg border border-darkBorder hover:text-slate-200 rounded" title="Make narrower">- W</button>
+                          <span className="text-slate-600">|</span>
+                          <button onClick={() => handleUpdateWidgetHeight(widget.id, true)} className="px-1.5 py-0.5 bg-darkBg border border-darkBorder hover:text-slate-200 rounded" title="Make taller">+ H</button>
+                          <button onClick={() => handleUpdateWidgetHeight(widget.id, false)} className="px-1.5 py-0.5 bg-darkBg border border-darkBorder hover:text-slate-200 rounded" title="Make shorter">- H</button>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => handleMoveWidgetOrder(widget.id, 'up')}
+                            disabled={idx === 0}
+                            className="p-1 bg-darkBg border border-darkBorder hover:text-slate-200 rounded disabled:opacity-40"
+                            title="Move left"
+                          >
+                            <ArrowUp className="w-3 h-3" />
+                          </button>
+                          <button
+                            onClick={() => handleMoveWidgetOrder(widget.id, 'down')}
+                            disabled={idx === dashboardDetails.widgets.length - 1}
+                            className="p-1 bg-darkBg border border-darkBorder hover:text-slate-200 rounded disabled:opacity-40"
+                            title="Move right"
+                          >
+                            <ArrowDown className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+        )}
+
+        {/* Right drawer - slides out to import queries or use the AI visualizer */}
+        {isEditMode && isDrawerOpen && (
+          <div className="w-80 shrink-0 border-l border-darkBorder/80 bg-slate-900/95 backdrop-blur rounded-2xl flex flex-col h-full shadow-2xl relative z-20 overflow-hidden">
+            
+            {/* Drawer Header */}
+            <div className="p-4 border-b border-darkBorder flex items-center justify-between shrink-0">
+              <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                <Settings className="w-4 h-4 text-blue-500" /> Add Visual Options
+              </span>
+              <button 
+                onClick={() => setIsDrawerOpen(false)}
+                className="text-slate-500 hover:text-slate-300 p-1 hover:bg-darkBg rounded-lg"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Tab switchers */}
+            <div className="flex border-b border-darkBorder bg-darkSidebar/35 p-2 shrink-0 gap-2">
+              <button
+                onClick={() => { setDrawerTab('import'); fetchQueryHistory(); }}
+                className={`flex-1 text-[10px] font-bold py-1.5 px-2 text-center rounded-lg transition-colors ${
+                  drawerTab === 'import' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Import Saved
+              </button>
+              <button
+                onClick={() => setDrawerTab('ai')}
+                className={`flex-1 text-[10px] font-bold py-1.5 px-2 text-center rounded-lg transition-colors ${
+                  drawerTab === 'ai' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                AI Assistant
+              </button>
+            </div>
+
+            {/* Drawer Panel Body */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              
+              {/* TAB 1: Import from history */}
+              {drawerTab === 'import' && (
+                <div className="space-y-4">
+                  <p className="text-[10px] text-slate-400 leading-normal">
+                    Quickly add queries you have already run in the workspace onto this dashboard layout.
+                  </p>
+
+                  <div className="relative">
+                    <Search className="absolute left-3 top-2.5 w-3.5 h-3.5 text-slate-500" />
+                    <input
+                      type="text"
+                      placeholder="Search saved history..."
+                      className="w-full bg-darkBg border border-darkBorder rounded-xl py-2 pl-9 pr-3 text-[11px] focus:outline-none focus:border-blue-500 text-slate-100 placeholder-slate-600"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="space-y-2.5 max-h-[350px] overflow-y-auto pr-1">
+                    {filteredHistory.length === 0 ? (
+                      <p className="text-slate-500 text-xs text-center py-6">No matching queries found</p>
+                    ) : (
+                      filteredHistory.map(q => (
+                        <div 
+                          key={q.id}
+                          className="bg-darkBg border border-darkBorder hover:border-slate-700 rounded-xl p-3 space-y-2 transition-all relative group"
+                        >
+                          <div>
+                            <p className="text-[11px] text-slate-200 font-semibold leading-normal pr-4">
+                              {q.question}
+                            </p>
+                            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 mt-1 block">
+                              DB: {q.database_name || 'Sandbox'}
+                            </span>
+                          </div>
+                          <button
+                            onClick={() => handleImportQuery(q.id)}
+                            className="w-full py-1 px-2.5 bg-blue-600/15 hover:bg-blue-600 text-blue-400 hover:text-white border border-blue-500/20 hover:border-blue-500 text-[10px] font-semibold rounded-lg transition-all"
+                          >
+                            + Import Widget
+                          </button>
