@@ -1196,3 +1196,242 @@ export default function DashboardBuilder() {
                           >
                             + Import Widget
                           </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 2: AI builder suggest */}
+              {drawerTab === 'ai' && (
+                <div className="space-y-5">
+                  <div className="bg-gradient-to-tr from-blue-950/20 to-purple-950/20 border border-darkBorder rounded-xl p-3.5 space-y-3">
+                    <div className="flex items-center gap-1.5 text-blue-400 font-bold text-[11px]">
+                      <span>Natural Language Visualizer</span>
+                    </div>
+                    <p className="text-[9px] text-slate-400 leading-relaxed">
+                      Enter any visualization request. We will auto-execute SQL and map the metrics.
+                    </p>
+
+                    <form onSubmit={handleCreateAiWidget} className="space-y-2.5">
+                      <textarea
+                        required
+                        placeholder="e.g. Show sum of sales by product category as a bar chart"
+                        className="w-full bg-darkBg border border-darkBorder rounded-xl py-2 px-3 text-[11px] focus:outline-none focus:border-blue-500 text-slate-100 placeholder-slate-600 h-16 resize-none leading-normal"
+                        value={aiQuestion}
+                        onChange={(e) => setAiQuestion(e.target.value)}
+                      />
+                      <button
+                        type="submit"
+                        disabled={aiCreating || !activeDatabase}
+                        className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-1.5 px-3 rounded-lg text-[10px] transition-colors flex items-center justify-center gap-1.5"
+                      >
+                        {aiCreating ? (
+                          <>
+                            <RefreshCw className="w-3 h-3 animate-spin" />
+                            Analyzing...
+                          </>
+                        ) : (
+                          <>
+                            <Plus className="w-3 h-3" />
+                            Add Chart
+                          </>
+                        )}
+                      </button>
+                    </form>
+                  </div>
+
+                  <div className="space-y-2">
+                    <span className="block text-[9px] font-extrabold text-slate-500 uppercase tracking-widest px-1">
+                      Quick Suggestions
+                    </span>
+                    
+                    <div className="space-y-1.5">
+                      {[
+                        "Total sales by category",
+                        "Monthly sales trend line",
+                        "Top 5 products by revenue",
+                        "Customer counts by segment",
+                        "Table of inventory stock levels"
+                      ].map((rec, i) => (
+                        <button
+                          key={i}
+                          onClick={() => setAiQuestion(rec)}
+                          className="w-full text-left p-2 bg-darkBg hover:bg-darkBg/80 border border-darkBorder/60 hover:border-slate-700 rounded-xl text-[10px] text-slate-300 hover:text-slate-100 transition-all truncate block"
+                        >
+                          {rec}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* WIDGET CUSTOMIZATION CONFIG MODAL */}
+      {editingWidget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
+          <div className="bg-darkSidebar border border-darkBorder w-full max-w-lg rounded-2xl p-6 shadow-2xl space-y-4">
+            
+            <div className="flex justify-between items-center border-b border-darkBorder pb-3">
+              <div>
+                <h3 className="font-bold text-slate-200 text-sm">Visual Widget Settings</h3>
+                <p className="text-[10px] text-slate-500 mt-0.5">Customize visualization maps, fields, type, and layout colors</p>
+              </div>
+              <button 
+                onClick={() => setEditingWidget(null)}
+                className="text-slate-500 hover:text-slate-300 font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            {loadingModalCols ? (
+              <div className="py-8 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+                <RefreshCw className="w-4 h-4 animate-spin text-blue-500" />
+                Reading dataset columns...
+              </div>
+            ) : (
+              <div className="space-y-4 text-xs">
+                
+                {/* Visual Title */}
+                <div className="space-y-1.5">
+                  <label className="text-slate-400 font-semibold uppercase tracking-wider block">Widget Header / Title</label>
+                  <input
+                    type="text"
+                    className="w-full bg-darkBg border border-darkBorder rounded-xl p-2.5 text-slate-200 text-xs focus:outline-none focus:border-blue-500 font-medium"
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  {/* Chart type */}
+                  <div className="space-y-1.5">
+                    <label className="text-slate-400 font-semibold uppercase tracking-wider block">Visualization Type</label>
+                    <select
+                      className="w-full bg-darkBg border border-darkBorder rounded-xl p-2.5 text-slate-200 focus:outline-none focus:border-blue-500"
+                      value={editChartType}
+                      onChange={(e) => setEditChartType(e.target.value)}
+                    >
+                      <option value="bar">Bar Chart</option>
+                      <option value="line">Line Chart</option>
+                      <option value="area">Area Chart</option>
+                      <option value="pie">Pie Chart</option>
+                      <option value="scatter">Scatter Plot</option>
+                      <option value="kpi">KPI Stat Card</option>
+                      <option value="table">Data Grid Table</option>
+                    </select>
+                  </div>
+
+                  {/* Colors Theme */}
+                  <div className="space-y-1.5">
+                    <label className="text-slate-400 font-semibold uppercase tracking-wider block">Color Palette</label>
+                    <select
+                      className="w-full bg-darkBg border border-darkBorder rounded-xl p-2.5 text-slate-200 focus:outline-none focus:border-blue-500"
+                      value={editColorTheme}
+                      onChange={(e) => setEditColorTheme(e.target.value)}
+                    >
+                      <option value="blue">Vibrant Blue (Default)</option>
+                      <option value="emerald">Eco Emerald</option>
+                      <option value="amber">Warm Amber</option>
+                      <option value="violet">Mystic Violet</option>
+                      <option value="rose">Sunset Rose</option>
+                      <option value="coolGray">Industrial Steel</option>
+                      <option value="rainbow">Rainbow Accent</option>
+                    </select>
+                  </div>
+                </div>
+
+                {editChartType !== 'table' && (
+                  <div className="grid grid-cols-2 gap-4 border-t border-darkBorder/40 pt-3">
+                    
+                    {/* X-Axis Column mapping */}
+                    <div className="space-y-1.5">
+                      <label className="text-slate-400 font-semibold uppercase tracking-wider block">
+                        {editChartType === 'kpi' ? 'Dimension Label' : 'X-Axis Column'}
+                      </label>
+                      <select
+                        className="w-full bg-darkBg border border-darkBorder rounded-xl p-2.5 text-slate-200 focus:outline-none focus:border-blue-500"
+                        value={editXAxis}
+                        onChange={(e) => setEditXAxis(e.target.value)}
+                      >
+                        <option value="">-- Choose Field --</option>
+                        {editColumns.map(col => (
+                          <option key={col} value={col}>{col.replace(/_/g, ' ')}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Y-Axis Column mapping */}
+                    <div className="space-y-1.5">
+                      <label className="text-slate-400 font-semibold uppercase tracking-wider block">
+                        {editChartType === 'kpi' ? 'KPI Value Metric' : 'Y-Axis Metric(s)'}
+                      </label>
+                      
+                      {editChartType === 'kpi' ? (
+                        <select
+                          className="w-full bg-darkBg border border-darkBorder rounded-xl p-2.5 text-slate-200 focus:outline-none focus:border-blue-500"
+                          value={editYAxis[0] || ''}
+                          onChange={(e) => setEditYAxis(e.target.value ? [e.target.value] : [])}
+                        >
+                          <option value="">-- Choose Metric --</option>
+                          {editColumns.map(col => (
+                            <option key={col} value={col}>{col.replace(/_/g, ' ')}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <div className="bg-darkBg border border-darkBorder rounded-xl p-2.5 max-h-[120px] overflow-y-auto space-y-1.5">
+                          {editColumns.map(col => {
+                            const checked = editYAxis.includes(col);
+                            return (
+                              <label key={col} className="flex items-center gap-2 text-slate-300 font-medium hover:text-white cursor-pointer select-none">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => {
+                                    if (checked) {
+                                      setEditYAxis(editYAxis.filter(k => k !== col));
+                                    } else {
+                                      setEditYAxis([...editYAxis, col]);
+                                    }
+                                  }}
+                                  className="rounded text-blue-600 focus:ring-0 focus:ring-offset-0 bg-darkBg border-darkBorder"
+                                />
+                                {col.replace(/_/g, ' ')}
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex gap-3 pt-3 border-t border-darkBorder/40">
+                  <button
+                    onClick={() => setEditingWidget(null)}
+                    className="flex-1 bg-darkBg hover:bg-slate-800 border border-darkBorder text-slate-300 font-semibold py-2 rounded-xl transition-all"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleSaveCustomization}
+                    className="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-semibold py-2 rounded-xl transition-all shadow-md"
+                  >
+                    Save Changes
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
