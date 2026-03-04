@@ -170,3 +170,174 @@ export default function QueryWorkspace() {
       console.error(err);
       setSaveStatus('Failed to save: ' + (err.response?.data?.error || err.message));
     }
+  };
+
+  // Export results to CSV
+  const handleExportCSV = () => {
+    if (!results || !results.rows.length) return;
+    const cols = results.columns;
+    const csvContent = [
+      cols.join(','),
+      ...results.rows.map((row: any) => 
+        cols.map((colName: string) => {
+          const val = row[colName];
+          return typeof val === 'string' ? `"${val.replace(/"/g, '""')}"` : val;
+        }).join(',')
+      )
+    ].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", `text2viz_export_${Date.now()}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  // Render the currently selected chart type
+  const renderChart = (typeOverride?: ChartType) => {
+    const type = typeOverride || selectedChartType;
+    if (!chartRec || !results || !results.rows || results.rows.length === 0) return null;
+    const { x_axis, y_axis } = chartRec;
+    const data = results.rows;
+
+    switch (type) {
+      case 'bar':
+        return (
+          <RechartsBarChart data={data} margin={{ top: 20, right: 30, left: 10, bottom: 20 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--slate-700)" />
+            <XAxis dataKey={x_axis} stroke="var(--slate-400)" tick={{ fontSize: 11 }} />
+            <YAxis stroke="var(--slate-400)" tick={{ fontSize: 11 }} />
+            <Tooltip contentStyle={{ backgroundColor: 'var(--bg-sidebar)', borderColor: 'var(--border-color)', color: 'var(--slate-100)' }} />
+            <Legend wrapperStyle={{ fontSize: 12 }} />
+            {y_axis.map((yKey: string, idx: number) => (
+              <Bar key={yKey} dataKey={yKey} fill={COLORS[idx % COLORS.length]} radius={[4, 4, 0, 0]} />
+            ))}
+          </RechartsBarChart>
+        );
+      case 'line':
+        return (
+          <LineChart data={data} margin={{ top: 20, right: 30, left: 10, bottom: 20 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--slate-700)" />
+            <XAxis dataKey={x_axis} stroke="var(--slate-400)" tick={{ fontSize: 11 }} />
+            <YAxis stroke="var(--slate-400)" tick={{ fontSize: 11 }} />
+            <Tooltip contentStyle={{ backgroundColor: 'var(--bg-sidebar)', borderColor: 'var(--border-color)', color: 'var(--slate-100)' }} />
+            <Legend wrapperStyle={{ fontSize: 12 }} />
+            {y_axis.map((yKey: string, idx: number) => (
+              <Line key={yKey} type="monotone" dataKey={yKey} stroke={COLORS[idx % COLORS.length]} strokeWidth={2.5} activeDot={{ r: 6 }} />
+            ))}
+          </LineChart>
+        );
+      case 'area':
+        return (
+          <AreaChart data={data} margin={{ top: 20, right: 30, left: 10, bottom: 20 }}>
+            <defs>
+              {COLORS.map((color, idx) => (
+                <linearGradient key={`grad-${idx}`} id={`colorGrad-${idx}`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor={color} stopOpacity={0.4}/>
+                  <stop offset="95%" stopColor={color} stopOpacity={0}/>
+                </linearGradient>
+              ))}
+            </defs>
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--slate-700)" />
+            <XAxis dataKey={x_axis} stroke="var(--slate-400)" tick={{ fontSize: 11 }} />
+            <YAxis stroke="var(--slate-400)" tick={{ fontSize: 11 }} />
+            <Tooltip contentStyle={{ backgroundColor: 'var(--bg-sidebar)', borderColor: 'var(--border-color)', color: 'var(--slate-100)' }} />
+            <Legend wrapperStyle={{ fontSize: 12 }} />
+            {y_axis.map((yKey: string, idx: number) => (
+              <Area key={yKey} type="monotone" dataKey={yKey} stroke={COLORS[idx % COLORS.length]} strokeWidth={2} fillOpacity={1} fill={`url(#colorGrad-${idx})`} />
+            ))}
+          </AreaChart>
+        );
+      case 'pie':
+        return (
+          <PieChart>
+            <Pie
+              data={data}
+              cx="50%"
+              cy="50%"
+              labelLine={false}
+              label={({ name, percent }) => `${name}: ${percent ? (percent * 100).toFixed(0) : 0}%`}
+              outerRadius={100}
+              fill="#8884d8"
+              dataKey={y_axis[0]}
+              nameKey={x_axis}
+            >
+              {data.map((_: any, index: number) => (
+                <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+              ))}
+            </Pie>
+            <Tooltip contentStyle={{ backgroundColor: 'var(--bg-sidebar)', borderColor: 'var(--border-color)', color: 'var(--slate-100)' }} />
+            <Legend wrapperStyle={{ fontSize: 12 }} />
+          </PieChart>
+        );
+      case 'scatter':
+        return (
+          <ScatterChart margin={{ top: 20, right: 30, left: 10, bottom: 20 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--slate-700)" />
+            <XAxis type="number" dataKey={x_axis} name={x_axis} stroke="var(--slate-400)" tick={{ fontSize: 11 }} />
+            <YAxis type="number" dataKey={y_axis[0]} name={y_axis[0]} stroke="var(--slate-400)" tick={{ fontSize: 11 }} />
+            <Tooltip cursor={{ strokeDasharray: '3 3' }} contentStyle={{ backgroundColor: 'var(--bg-sidebar)', borderColor: 'var(--border-color)', color: 'var(--slate-100)' }} />
+            <Legend wrapperStyle={{ fontSize: 12 }} />
+            <Scatter name="Data Points" data={data} fill="#3b82f6" />
+          </ScatterChart>
+        );
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Active Database Alert Banner */}
+      {!activeDatabase ? (
+        <div className="p-4 bg-amber-950/40 border border-amber-500/30 text-amber-200 text-sm rounded-xl flex items-center gap-3">
+          <AlertCircle className="w-5 h-5 text-amber-500 shrink-0" />
+          <div>
+            <strong>No active database connected.</strong> Please navigate to the <a href="/connections" className="underline text-amber-400 font-semibold">Connections</a> page, add a SQLite or other database, and set it as active.
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2 text-xs bg-slate-900 border border-darkBorder w-fit px-3 py-1.5 rounded-full text-slate-300">
+          <Database className="w-3.5 h-3.5 text-blue-500" />
+          <span>Connection:</span>
+          <strong className="text-blue-400">{activeDatabase.name}</strong>
+          <span className="text-slate-500">|</span>
+          <span className="uppercase text-[9px] font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded">
+            {activeDatabase.db_type}
+          </span>
+        </div>
+      )}
+
+      {/* Query Bar Form */}
+      <form onSubmit={(e) => handleRunQuery(e)} className="bg-darkSidebar/50 border border-darkBorder rounded-2xl p-5 shadow-lg relative overflow-hidden">
+        <div className="absolute -top-12 -right-12 w-32 h-32 bg-blue-500/10 rounded-full blur-2xl"></div>
+        
+        <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+          Ask Your Data Anything...
+        </label>
+        
+        <div className="flex flex-col md:flex-row gap-3">
+          <div className="relative flex-1">
+            <input
+              type="text"
+              className="w-full bg-darkBg border border-darkBorder focus:border-blue-500 rounded-xl py-3 pl-4 pr-12 text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/10 text-sm"
+              placeholder="e.g. Show monthly revenue for 2025 as a bar chart"
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+            />
+            
+            <button
+              type="button"
+              onClick={handleVoiceInput}
+              title={isListening ? "Listening..." : "Voice Input"}
+              className={`absolute right-3 top-2.5 p-2 rounded-lg transition-colors ${
+                isListening 
+                  ? 'bg-red-500/20 text-red-400 animate-pulse border border-red-500/30' 
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            </button>
+          </div>
