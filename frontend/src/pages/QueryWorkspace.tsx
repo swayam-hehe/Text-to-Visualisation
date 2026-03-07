@@ -512,3 +512,175 @@ export default function QueryWorkspace() {
                             <div className="w-full h-[300px]">
                               <ResponsiveContainer width="100%" height="100%">
                                 {renderChart() || (
+                                  <div className="flex items-center justify-center h-full text-slate-500 text-sm">
+                                    Switch to a different chart type — this data may not support {selectedChartType} rendering.
+                                  </div>
+                                )}
+                              </ResponsiveContainer>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      /* Data Grid Tab */
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-xs">
+                          <thead>
+                            <tr className="border-b border-darkBorder text-slate-400 font-bold uppercase tracking-wider">
+                              {results.columns.map((col: string) => (
+                                <th key={col} className="pb-3 pl-3 py-2">{col.replace(/_/g, ' ')}</th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-darkBorder/40">
+                            {results.rows.slice(0, 100).map((row: any, rIdx: number) => (
+                              <tr key={rIdx} className="hover:bg-darkSidebar/20 transition-colors">
+                                {results.columns.map((col: string) => (
+                                  <td key={col} className="py-2.5 pl-3 font-medium text-slate-300">
+                                    {row[col] === null ? '-' : String(row[col])}
+                                  </td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                        {results.row_count > 100 && (
+                          <div className="text-center text-[10px] text-slate-500 mt-3 italic">
+                            Showing first 100 of {results.row_count} records.
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="p-12 text-center border border-dashed border-red-500/20 rounded-2xl bg-red-950/10">
+                    <AlertTriangle className="w-10 h-10 text-red-500 mx-auto mb-2" />
+                    <p className="text-red-200 text-sm font-semibold">Execution Failed</p>
+                    <p className="text-red-400/80 text-xs mt-1">{results.error}</p>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Right insights sidebar */}
+          <div className="xl:col-span-1 space-y-6">
+            <div className="bg-darkSidebar/50 border border-darkBorder rounded-2xl p-5 shadow-lg relative overflow-hidden">
+              <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/5 rounded-full blur-xl"></div>
+              
+              <h2 className="text-base font-bold text-slate-200 flex items-center gap-2 mb-4 border-b border-darkBorder/60 pb-3">
+                AI Narrative Insights
+              </h2>
+
+              {insights.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-12 text-center text-slate-500">
+                  <BookOpen className="w-8 h-8 mb-2 opacity-30" />
+                  <p className="text-xs">No insights generated yet. Run a successful query first.</p>
+                </div>
+              ) : (
+                <ul className="space-y-4">
+                  {insights.map((insight, idx) => (
+                    <li key={idx} className="flex gap-2.5 text-xs text-slate-300 items-start">
+                      <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 mt-1.5"></div>
+                      <span dangerouslySetInnerHTML={{ __html: insight.replace(/\*\*(.*?)\*\*/g, '<strong class="text-white">$1</strong>') }} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {/* Current chart type indicator */}
+              {results?.success && activeTab === 'viz' && (
+                <div className="mt-4 pt-4 border-t border-darkBorder/40">
+                  <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Viewing As</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {CHART_TYPES.map(({ key, label, icon: Icon }) => (
+                      <button
+                        key={key}
+                        onClick={() => setSelectedChartType(key)}
+                        title={`Switch to ${label}`}
+                        className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold border transition-all ${
+                          selectedChartType === key
+                            ? 'bg-blue-600 border-blue-500 text-white'
+                            : 'bg-darkBg border-darkBorder text-slate-500 hover:text-slate-300'
+                        }`}
+                      >
+                        <Icon className="w-3 h-3" />
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Save Widget Modal Dialog */}
+      {showSaveModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+          <div className="bg-darkSidebar border border-darkBorder w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-4">
+            <div className="flex justify-between items-center border-b border-darkBorder pb-3">
+              <div>
+                <h3 className="font-bold text-slate-200">Save Visualization</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Saving as <span className="font-semibold text-blue-400 capitalize">{selectedChartType}</span> chart
+                </p>
+              </div>
+              <button 
+                type="button" 
+                onClick={() => setShowSaveModal(false)}
+                className="text-slate-500 hover:text-slate-300 font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            {dashboardsList.length === 0 ? (
+              <div className="p-4 text-center text-xs text-slate-400">
+                You haven't created any dashboards yet. Please go to the <strong>Dashboard Builder</strong> and create a dashboard first.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Select Dashboard</label>
+                  <select
+                    className="w-full bg-darkBg border border-darkBorder rounded-xl p-2.5 text-slate-200 text-sm focus:outline-none focus:border-blue-500"
+                    value={selectedDashboard}
+                    onChange={(e) => setSelectedDashboard(e.target.value)}
+                  >
+                    {dashboardsList.map(d => (
+                      <option key={d.id} value={d.id}>{d.name}</option>
+                    ))}
+                  </select>
+                </div>
+
+                {saveStatus && (
+                  <div className={`text-xs font-semibold flex items-center gap-2 ${saveStatus.includes('success') ? 'text-emerald-400' : saveStatus.includes('Failed') ? 'text-red-400' : 'text-slate-400'}`}>
+                    {saveStatus.includes('success') && <Check className="w-3.5 h-3.5" />}
+                    {saveStatus}
+                  </div>
+                )}
+
+                <div className="flex gap-3 pt-2">
+                  <button
+                    onClick={() => setShowSaveModal(false)}
+                    className="flex-1 bg-darkBg hover:bg-slate-800 border border-darkBorder text-xs font-semibold py-2 rounded-xl"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleSaveToDashboard}
+                    className="flex-1 bg-blue-600 hover:bg-blue-500 text-xs font-semibold py-2 text-white rounded-xl shadow-md"
+                  >
+                    Add Widget
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
