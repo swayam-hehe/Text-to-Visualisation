@@ -341,3 +341,174 @@ export default function QueryWorkspace() {
               {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
             </button>
           </div>
+
+          <button
+            type="submit"
+            disabled={loading || !activeDatabase}
+            className="bg-gradient-to-r from-blue-600 to-emerald-500 hover:from-blue-500 hover:to-emerald-400 text-white font-semibold py-3 px-6 rounded-xl flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-40 disabled:scale-100"
+          >
+            {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4 fill-white" />}
+            Run Query
+          </button>
+        </div>
+      </form>
+
+      {error && (
+        <div className="p-4 bg-red-950/40 border border-red-500/30 text-red-200 text-sm rounded-xl flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* SQL & Result Sections */}
+      {(sql || results) && (
+        <div className="grid grid-cols-1 xl:grid-cols-4 gap-6 items-start">
+          
+          {/* Main workspace section */}
+          <div className="xl:col-span-3 space-y-6">
+            
+            {/* SQL Preview Box */}
+            {sql && (
+              <div className="bg-darkSidebar/30 border border-darkBorder rounded-2xl p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-400 flex items-center gap-2">
+                    <Code className="w-4 h-4 text-blue-400" />
+                    AI SQL Generated Preview
+                    {aiPowered ? (
+                      <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">
+                        AI Powered
+                      </span>
+                    ) : sqlSource === 'rule-based' ? (
+                      <span className="text-[10px] font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full">Rule-based</span>
+                    ) : null}
+                  </span>
+                  <button
+                    onClick={() => handleRunQuery(undefined, sql)}
+                    disabled={loading}
+                    className="text-[11px] font-bold text-blue-400 hover:text-blue-300 flex items-center gap-1 bg-blue-500/10 hover:bg-blue-500/20 px-2 py-1 rounded-lg border border-blue-500/20 transition-all"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    Execute SQL Override
+                  </button>
+                </div>
+                <pre className="bg-darkBg/90 border border-darkBorder/40 rounded-xl p-4 overflow-x-auto text-xs font-mono text-emerald-400 leading-relaxed max-h-40">
+                  {sql}
+                </pre>
+              </div>
+            )}
+
+            {/* Query Outputs */}
+            {results && (
+              <div className="bg-darkSidebar/50 border border-darkBorder rounded-2xl p-6 space-y-4">
+                
+                {/* Tab Bar + Toolbar */}
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-darkBorder pb-4 gap-3">
+                  <div className="flex border border-darkBorder bg-darkBg rounded-xl p-1">
+                    <button
+                      onClick={() => setActiveTab('viz')}
+                      className={`flex items-center gap-2 py-1.5 px-4 text-xs font-semibold rounded-lg transition-colors ${
+                        activeTab === 'viz' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      <BarChart2 className="w-4 h-4" />
+                      Visualization
+                    </button>
+                    <button
+                      onClick={() => setActiveTab('data')}
+                      className={`flex items-center gap-2 py-1.5 px-4 text-xs font-semibold rounded-lg transition-colors ${
+                        activeTab === 'data' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      <Table className="w-4 h-4" />
+                      Data Grid
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2 self-stretch sm:self-auto justify-end">
+                    {activeTab === 'viz' && selectedChartType !== 'table' && results.success && (
+                      <button
+                        onClick={() => setShowSaveModal(true)}
+                        className="flex items-center gap-1.5 py-1.5 px-3 bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white rounded-xl shadow-sm transition-colors"
+                      >
+                        <Save className="w-4 h-4" />
+                        Save Chart
+                      </button>
+                    )}
+                    <button
+                      onClick={handleExportCSV}
+                      className="flex items-center gap-1.5 py-1.5 px-3 bg-darkBg hover:bg-slate-800 border border-darkBorder text-xs font-semibold text-slate-300 hover:text-slate-100 rounded-xl transition-colors"
+                    >
+                      <Download className="w-4 h-4" />
+                      Export CSV
+                    </button>
+                  </div>
+                </div>
+
+                {/* Content Rendering */}
+                {results.success ? (
+                  <div className="min-h-[350px]">
+                    {activeTab === 'viz' ? (
+                      <div className="space-y-4">
+
+                        {/* ── Chart Type Switcher ── */}
+                        <div className="flex flex-wrap gap-2">
+                          <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider self-center mr-1">
+                            Chart Type:
+                          </span>
+                          {CHART_TYPES.map(({ key, label, icon: Icon }) => (
+                            <button
+                              key={key}
+                              onClick={() => setSelectedChartType(key)}
+                              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                                selectedChartType === key
+                                  ? 'bg-blue-600 border-blue-500 text-white shadow-sm shadow-blue-500/20'
+                                  : 'bg-darkBg border-darkBorder text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                              }`}
+                              title={`View as ${label} chart`}
+                            >
+                              <Icon className="w-3.5 h-3.5" />
+                              {label}
+                              {chartRec?.chart_type === key && (
+                                <span className="text-[9px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-1 rounded ml-0.5">AI Pick</span>
+                              )}
+                            </button>
+                          ))}
+                        </div>
+
+                        {/* ── Chart Canvas ── */}
+                        {selectedChartType === 'table' ? (
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left border-collapse text-xs">
+                              <thead>
+                                <tr className="border-b border-darkBorder text-slate-400 font-bold uppercase tracking-wider">
+                                  {results.columns.map((col: string) => (
+                                    <th key={col} className="pb-3 pl-3 py-2">{col.replace(/_/g, ' ')}</th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-darkBorder/40">
+                                {results.rows.slice(0, 100).map((row: any, rIdx: number) => (
+                                  <tr key={rIdx} className="hover:bg-darkSidebar/20 transition-colors">
+                                    {results.columns.map((col: string) => (
+                                      <td key={col} className="py-2.5 pl-3 font-medium text-slate-300">
+                                        {row[col] === null ? '-' : String(row[col])}
+                                      </td>
+                                    ))}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                            {results.row_count > 100 && (
+                              <div className="text-center text-[10px] text-slate-500 mt-3 italic">
+                                Showing first 100 of {results.row_count} records.
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="w-full h-[340px]">
+                            <h3 className="text-center font-bold text-slate-200 text-sm mb-2">
+                              {chartRec?.title || question}
+                            </h3>
+                            <div className="w-full h-[300px]">
+                              <ResponsiveContainer width="100%" height="100%">
+                                {renderChart() || (
