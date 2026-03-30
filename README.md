@@ -54,3 +54,60 @@ Holds the platform credentials, connected database states, parsed schemas, execu
 * `schema_metadata`: Columns list, types, primary and foreign key details.
 * `query_history`: Executed queries logs, status indicators, and execution timings.
 * `visualizations`: Saved chart configurations.
+* `dashboards` & `dashboard_widgets`: User-defined widget lists and sizing layout coordinates.
+* `ai_insights`: Bulleted text insights.
+
+### Sample Sales Database (`ai-engine/sample_sales.db`)
+Includes sample tables (`customers`, `products`, `categories`, `sales`) to explore out of the box.
+
+---
+
+## Step-by-Step Setup Guide
+
+### 1. Launch the Python AI Engine
+Open a terminal in the project root:
+```bash
+cd ai-engine
+# Create virtual environment
+python -m venv venv
+# Activate virtual environment (Windows)
+.\venv\Scripts\activate
+# Install requirements
+pip install -r requirements.txt
+# Run FastAPI server
+python main.py
+```
+*The engine runs on port `5000`.*
+
+### 2. Launch the Express.js Backend
+Open a second terminal in the project root:
+```bash
+cd backend
+# Install packages
+npm install
+# Start server
+npm start
+```
+*The Express server runs on port `5001`.*
+
+### 3. Start the React Frontend UI
+Open a third terminal in the project root:
+```bash
+cd frontend
+# Install packages
+npm install
+# Start dev server
+npm run dev
+```
+*The UI will run on `http://localhost:5173`. Open this URL in Chrome, Safari, or Edge.*
+
+---
+
+## Sample Queries to Test
+
+Try entering these questions in the **Query Workspace** after logging in and setting the pre-installed SQLite database as active:
+
+1. **Revenue Trends**: *"Show monthly sales growth"* or *"Show monthly revenue for 2025"*
+2. **Product Performance**: *"Show top 10 products by revenue"* or *"Show product inventory stock"*
+3. **Demographics**: *"Show customers by city"* or *"Show customers by country"*
+4. **Summary Stats**: *"Show total sales overview"*
